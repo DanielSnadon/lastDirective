@@ -4,6 +4,7 @@ var parser := preload("../../scripts/voice/parser.gd").new()
 var received: Array[Dictionary] = []
 var failures := 0
 var texts: Array[Dictionary] = []
+var starts := 0
 var rallies := 0
 var directives := 0
 
@@ -50,18 +51,35 @@ func _run() -> void:
 		check(parser.parse(bad, "river") == empty, bad)
 	check(parser.parse("усиль мост", "unknown") == empty, "unknown")
 	check(parser.parse("пулемет на мост", "river").tower_type == "mg_nest", "е")
+	for pair: Array in [
+		["Авиа удар на мост", "авиаудар на мост"],
+		["Зенит ка на брод", "зенитка на брод"],
+		["ПуЛЕ МЁТНА МО СТ", "пулемет на мост"],
+		["залб на брод", "залп на брод"],
+		["залб на бродд", "залп на брод"],
+		["усиль мелницу", "усиль мельницу"],
+	]:
+		check(parser.parse(pair[0], "river") == parser.parse(pair[1], "river"), pair[0])
+	for bad: String in ["захх на бродд", "пла на мельницу", "шшш на мельничку", "пулеметное гнездо на форт", "авиаудар мост", "залп наоборот", "залп на шум", "усиль мост усиль мост"]:
+		check(parser.parse(bad, "river") == empty, bad)
+	check(parser.parse("авиа удар мост", "river", true).ability_name == "airstrike", "short")
 	var voice := preload("../../scripts/voice/voice.gd").new()
 	voice.show_text_input = true
 	voice.model_path = "res://tests/voice/no-model.vosk"
 	root.add_child(voice)
 	voice.command_parsed.connect(func(cmd: Dictionary) -> void: received.append(cmd))
 	voice.text_command_parsed.connect(func(cmd: Dictionary) -> void: texts.append(cmd))
+	voice.start_wave_requested.connect(func() -> void: starts += 1)
 	voice.rally_called.connect(func() -> void: rallies += 1)
 	voice.last_directive_requested.connect(func() -> void: directives += 1)
 	var field := voice.find_children("*", "LineEdit", true, false).front() as LineEdit
 	field.text_submitted.emit("усиль мост")
 	check(texts == [empty] and received.is_empty(), "before map")
 	voice._on_map_changed("river")
+	for phrase: String in ["Начать волну", "Запустить волну", "Следующая волна", "Начать бой", "Старт!"]:
+		voice.submit_text(phrase)
+		voice._on_final(1, phrase, 1)
+	check(starts == 10 and texts.size() == 1 and received.is_empty() and voice._level == 0, "wave start only")
 	voice._on_final(1, "усиль мост", 1)
 	voice._on_final(1, "усиль мост", 1)
 	check(received.size() == 2 and voice._level == 1, "repeats")
@@ -89,6 +107,9 @@ func _run() -> void:
 	voice._on_final(1, "Вызываю огонь на себя", 2)
 	voice.submit_text("Залп на кран")
 	voice.submit_text("Огонь по своим координатам сейчас")
+	voice.submit_text("Огонь по своим координатамм")
+	voice._on_final(1, "Старт", 3)
+	check(starts == 10, "block wave in directive")
 	check(directives == 0, "stale or inexact")
 	voice._on_final(0, "ОГОНЬ по своим координатам!", 3)
 	field.text_submitted.emit("Вызываю огонь на себя")

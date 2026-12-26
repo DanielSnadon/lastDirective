@@ -4,6 +4,7 @@ signal voice_status_changed(state: String, detail: String)
 signal transcript_changed(text: String)
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
+signal start_wave_requested()
 signal rally_called()
 signal last_directive_requested()
 signal speech_activity(level: float)
@@ -293,6 +294,10 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	if _phase == "last_directive":
 		if phrase in _parser.DIRECTIVES:
 			last_directive_requested.emit()
+		return
+
+	if phrase.replace(" ", "") in _parser.WAVE_START:
+		start_wave_requested.emit()
 		return
 
 	var combat := _phase in ["buildup", "last_stand"]

@@ -1,12 +1,6 @@
 extends SceneTree
 
-# File playback only. Never invoke the live input initializer.
-class ReplayVoice extends "../../scripts/voice/voice.gd":
-	func _start_microphone() -> String:
-		return ""
-
-
-var voice := ReplayVoice.new()
+var voice := preload("../../scripts/voice/voice.gd").new()
 var start_us: int
 var events: Array = []
 
@@ -44,9 +38,6 @@ func _run() -> void:
 			or not cfg.get("marks") is Array or not cfg.get("wav") is String:
 		_fail("invalid manifest")
 		return
-	if not ClassDB.class_exists("SpeechRecognizer") or not ResourceLoader.exists(voice.model_path):
-		_fail("gdvosk or model missing")
-		return
 	if AudioServer.get_driver_name() == "Dummy":
 		_fail("real-time audio driver required")
 		return
@@ -63,20 +54,22 @@ func _run() -> void:
 			_fail("invalid or overlapping marks")
 			return
 		previous = mark[1]
-	voice._model = load(voice.model_path)
-	if not voice._model or not voice._model.is_class("VoskModel"):
-		_fail("model unavailable")
-		return
 	voice._on_map_changed("river")
 	voice._on_finale_phase_changed(cfg.phase)
 	voice.command_parsed.connect(_command)
 	voice.rally_called.connect(_record.bind("rally"))
 	voice.last_directive_requested.connect(_record.bind("directive"))
-	voice._start_capture(wav)
+	voice._start_worker(wav)
+	var deadline := Time.get_ticks_msec() + 15000
+	while not voice._capture and voice._worker and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if not voice._capture:
+		_fail("Vosk unavailable")
+		return
 	start_us = Time.get_ticks_usec()
 	while Time.get_ticks_usec() - start_us < (duration + 2.0) * 1000000.0:
 		await process_frame
-	if voice._capture.get_pushed_frames() == 0 or voice._stalled:
+	if not voice._capture or voice._capture.get_pushed_frames() == 0 or voice._stalled:
 		_fail("capture unavailable")
 		return
 	var result := score(cfg.marks, events)

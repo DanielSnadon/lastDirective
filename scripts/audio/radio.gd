@@ -158,6 +158,9 @@ func _speak(path: String, priority: Priority, clean: bool = false) -> void:
 	_voice.stop()
 	_priority = priority
 	_voice.bus = &"Voice" if clean else &"Radio"
+	var river_path := "res://audio/river/" + path.get_file()
+	if _map_id == "river" and ResourceLoader.exists(river_path):
+		path = river_path
 	_voice.stream = load(path) as AudioStream
 	if not _ended:
 		_duck_alarm(true)

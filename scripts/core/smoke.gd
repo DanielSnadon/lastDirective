@@ -87,6 +87,7 @@ func run() -> void:
 	game.start_wave()
 	advance(130)
 	check(game.hp == 0 and game.money == 360,"breach and defeat")
+	check_maintenance()
 	check_skills()
 	for win: bool in [true,false]:
 		finale(win)
@@ -186,3 +187,43 @@ func check_skills() -> void:
 	check(first.recharge == 0 and first.burst == 0,"skill cleanup")
 	game.open_menu()
 	game.choose_mode(false)
+
+func check_maintenance() -> void:
+	game.restart()
+	click(0,"mg_nest")
+	game.issue("upgrade","")
+	var t: Node = game.towers.bridge
+	game.start_wave()
+	var e := game.units[0]
+	e.progress = 180
+	e.frozen = 0.1
+	game.tick(0.05)
+	check(t.integrity == 125,"frozen attacker")
+	game.tick(0.1)
+	game.tick(0.01)
+	game.tick(0.01)
+	check(t.integrity == 123,"one hit")
+	t.damage(123)
+	var credits := game.money
+	game.maintenance("repair","bridge")
+	game.maintenance("repair","bridge")
+	check(t.integrity == 125 and game.money == credits-25,"restore once")
+	game.maintenance("demolish","bridge")
+	game.tick(5.1)
+	game.maintenance("confirm","")
+	check(game.towers.has("bridge"),"sale expired")
+	game.maintenance("demolish","bridge")
+	game.maintenance("confirm","")
+	game.maintenance("confirm","")
+	check(not game.towers.has("bridge") and game.money == credits+15,"one refund")
+	game.restart()
+	click(0,"mg_nest")
+	game.wave.index = 7
+	game.start_wave()
+	var gun: Node = game.towers.bridge
+	gun.damage(20)
+	game.maintenance("repair","bridge")
+	gun.damage(10)
+	game.maintenance("repair","bridge")
+	check(gun.integrity == 90 and game.money == 220,"free repair cooldown")
+	game.restart()

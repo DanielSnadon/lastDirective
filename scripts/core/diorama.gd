@@ -161,6 +161,7 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 			record.tip = Vector3.ZERO
 		unit.modeled = true
 		unit.queue_redraw()
+	slot.visible = not turret or unit.integrity > 0
 	slot.position = project_ground(unit.position)
 	if inclined:
 		angle = atan2(sin(angle)/sin(deg_to_rad(40)),cos(angle))

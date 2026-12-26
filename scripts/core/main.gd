@@ -416,7 +416,28 @@ func banner(y: float, caption: String, color: Color) -> void:
 	overlay.draw_rect(Rect2(315,y+5,650,56),color,false,2)
 	overlay.draw_string(ThemeDB.fallback_font,Vector2(310,y+42),caption,HORIZONTAL_ALIGNMENT_CENTER,660,25,color)
 
+func draw_enemy_health() -> void:
+	var occupied: Array[Rect2] = []
+	for enemy: Enemy in units:
+		var fraction := enemy.health_fraction()
+		if fraction >= 1.0 or fraction <= 0.0:
+			continue
+		for lift: int in [0, 9, 18]:
+			var bar := Rect2(enemy.position + Vector2(-13,-31-lift), Vector2(26,5))
+			var blocked := false
+			for other: Rect2 in occupied:
+				if other.intersects(bar):
+					blocked = true
+					break
+			if blocked:
+				continue
+			occupied.append(bar.grow(3))
+			overlay.draw_rect(bar, Color("30261f"))
+			overlay.draw_rect(Rect2(bar.position+Vector2.ONE,Vector2(maxf(1,24*fraction),3)),GOLD)
+			break
+
 func draw_overlay() -> void:
+	draw_enemy_health()
 	var field := Rect2(0,0,1280,720)
 	if phase in ["buildup","last_stand","last_directive"]:
 		var pulse := sin(pulse_angle) if effects_enabled else 0.0

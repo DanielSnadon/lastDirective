@@ -101,6 +101,11 @@ func primitive(unit: Node2D) -> Node3D:
 	else:
 		var length: float = {"I":0.17,"B":0.32,"T":0.41,"D":0.23}[unit.kind]
 		part(body,Vector3(length,0.14,0.2),Vector3(0,0.07,0),Color("c3442a"))
+		if unit.kind in ["T","B"]:
+			part(body,Vector3(length*0.76,0.04,0.17),Vector3(0,0.16,0),Color("823629"))
+			for side: int in [-1,1]:
+				part(body,Vector3(length*0.85,0.09,0.04),Vector3(0,0.07,side*0.11),dark)
+			part(body,Vector3(0.055,0.025,0.105),Vector3(-length*0.24,0.19,0),Color("d89b66"))
 		if unit.kind == "D":
 			part(body,Vector3(0.08,0.05,0.45),Vector3(0,0.19,0),dark)
 		elif unit.kind == "T":

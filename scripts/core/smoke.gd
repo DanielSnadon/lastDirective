@@ -7,6 +7,7 @@ var confirmations := 0
 var failures := 0
 
 func _initialize() -> void:
+	create_timer(90).timeout.connect(func() -> void: quit(2))
 	call_deferred("run")
 
 func check(ok: bool, label: String) -> void:
@@ -30,36 +31,46 @@ func click(slot: int, key: String) -> void:
 	var button: Button = game.buttons[key]
 	press(button.get_global_rect().get_center())
 
+func advance(seconds: int) -> void:
+	for frame: int in seconds*60:
+		game.tick(1.0/60)
+		if game.ended:
+			break
+
 func run() -> void:
+	root.size = Vector2i(1600,800)
 	game = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
+	game.set_physics_process(false)
+	check(game.map_id == "river" and game.diorama.primitives,"river / --primitives")
+	await process_frame
+	await process_frame
+	var inputs := game.find_children("*","LineEdit",true,false)
+	if not inputs.is_empty():
+		var field: LineEdit = inputs[0]
+		field.emit_signal("text_submitted","Пулемёт на мост")
+		check(game.towers.has("bridge"),"text fallback")
+		print("Text input: ",game.towers.has("bridge"))
+		game.restart()
 	game.command_executed.connect(func(_c: Dictionary) -> void: confirmations += 1)
 	click(0,"mg_nest")
+	check(game.towers.has("bridge"),"mouse build")
+	if not game.towers.has("bridge"):
+		quit(1)
+		return
 	var tower: Node = game.towers.bridge
+	game.diorama.update_figures(game.towers,game.units)
+	var visual: Dictionary = game.diorama.figures[tower.get_instance_id()]
+	var slot: Node3D = visual.slot
+	check(visual.model.name == "Primitive" and visual.head.name == "TurretHead","primitive head")
 	for i: int in 4:
 		game.issue("upgrade","")
+	game.diorama.update_figures(game.towers,game.units)
 	check(game.money == 40 and confirmations == 4 and game.towers.bridge == tower,"upgrade cap")
-	game.wave.index = 7
-	game.start_wave()
-	var command := {"action":"build","target":"bridge","tower_type":"mg_nest","ability_name":""}
-	for i: int in 4:
-		command.tower_type = game.Tower.DATA.keys()[i]
-		game.command_received(command)
-		game.command_received(command)
-		check(game.heat.value == 15+20*i,"heat")
-		game.tick(1)
-	game.tick(2)
-	check(game.heat.value == 75 and confirmations == 4,"refusal")
-	game.tick(1)
-	check(game.heat.value == 67,"cooling")
-	var repeat_heat := game.Heat.new()
-	repeat_heat.credit(command)
-	repeat_heat.advance(1)
-	repeat_heat.credit(command)
-	check(repeat_heat.value == 15,"repeat at 1s")
-	repeat_heat.advance(3)
-	repeat_heat.credit(command)
-	check(repeat_heat.value == 22,"repeat at 4s")
+	check(slot == visual.slot and visual.key == "towers/mg_nest_3","stable VisualSlot")
+	click(0,"start")
+	advance(1)
+	check(game.wave.index == 1 and game.wave.active,"mouse wave start")
 	game.restart()
 	click(0,"airstrike")
 	game.issue("ability","airstrike")
@@ -72,29 +83,64 @@ func run() -> void:
 	check(game.timers.airstrike == 0,"cooldown elapsed")
 	game.restart()
 	game.start_wave()
-	for i: int in 8000:
-		game.tick(1.0/60)
-		if game.ended:
-			break
+	advance(130)
 	check(game.hp == 0 and game.money == 360,"breach and defeat")
-	for id: String in ["river","port"]:
-		game.reset(id)
-		click(0,"mortar")
-		click(1,"aa_gun")
-		click(0,"start")
-		var plan := [[2,"at_gun"],[1,"upgrade"],[0,"upgrade"],[2,"upgrade"],[3,"aa_gun"],
-			[2,"upgrade"],[0,"upgrade"],[1,"upgrade"],[2,"upgrade"],[0,"upgrade"],[1,"upgrade"],
-			[3,"upgrade"],[3,"upgrade"],[3,"upgrade"],[4,"at_gun"],[4,"upgrade"],[4,"upgrade"],[4,"upgrade"]]
-		for frame: int in 40000:
-			game.tick(1.0/60)
-			if game.ended:
-				break
-			if frame % 60 == 0 and not plan.is_empty():
-				var before := game.money
-				click(plan[0][0],plan[0][1])
-				if game.money < before:
-					plan.pop_front()
-		print(id," wave=",game.wave.index," HP=",game.hp," credits=",game.money)
-		check(game.ended and game.hp > 0 and game.wave.index == 8,id)
+	for win: bool in [true,false]:
+		finale(win)
+	game.queue_free()
+	await create_timer(0.5).timeout
 	print("Failures: ",failures)
 	quit(int(failures > 0))
+
+func finale(win: bool) -> void:
+	game.restart()
+	# Isolate the last wave with a funded defensive line.
+	game.money = 3000
+	for i: int in 6:
+		click(i,["mortar","aa_gun","at_gun","aa_gun","at_gun","aa_gun"][i])
+		for rank: int in 3:
+			game.issue("upgrade","")
+	var budget := game.money
+	var phases: Array[String] = []
+	var capture := func(phase: String) -> void: phases.append(phase)
+	game.finale_phase_changed.connect(capture)
+	game.wave.index = 7
+	click(0,"start")
+	game.diorama.update_figures(game.towers,game.units)
+	check(game.phase == "buildup" and game.spawned == 1,"first spawn")
+	game.request_directive()
+	var command := {"action":"build","target":"bridge","tower_type":"mg_nest","ability_name":""}
+	var previous := confirmations
+	game._on_text_command_parsed(command)
+	check(game.heat.value == 0,"text gives no heat")
+	for i: int in 5:
+		game.command_received(command)
+	check(game.heat.value == 100 and game.urgent and confirmations == previous,"voice repeats")
+	advance(5)
+	check(is_equal_approx(game.heat.value,70) and not game.urgent,"cooling")
+	game.rally()
+	check(is_equal_approx(game.heat.value,90),"rally")
+	advance(26)
+	check(game.phase == "last_stand" and game.spawned == 39,"spawn 39")
+	advance(29)
+	check(game.phase == "last_directive" and game.spawned == 76,"spawn 76")
+	game.toggle_pause()
+	game.request_directive()
+	advance(2)
+	check(game.phase_time < 0.001 and not game.directive_pending,"paused directive")
+	game.toggle_pause()
+	advance(11)
+	check(not game.ended and game.hp > 0,"window still open")
+	if win:
+		game.refresh()
+		press(game.buttons.directive.get_global_rect().get_center())
+	advance(1)
+	var expected := "victory" if win else "defeat"
+	check(phases == ["buildup","last_stand","last_directive",expected],"phase order")
+	check(game.ended and game.money == budget and game.hp > 0,"single outcome with frozen credits")
+	if win:
+		check(game.units.is_empty(),"victory clears path")
+	else:
+		check(game.outcome == "Приказ не получен","12s timeout")
+	print("river ",phases," HP=",game.hp," credits=",game.money)
+	game.finale_phase_changed.disconnect(capture)

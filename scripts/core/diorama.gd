@@ -3,6 +3,7 @@ extends SubViewport
 const Tower := preload("tower.gd")
 const Enemy := preload("enemy.gd")
 const MODELS := {"I":"infantry","B":"apc","T":"tank","D":"drone"}
+var primitives := "--primitives" in OS.get_cmdline_user_args()
 var stage := Node3D.new()
 var terrain: Node3D
 var library := {}
@@ -31,48 +32,101 @@ func _ready() -> void:
 	stage.add_child(fill)
 
 func instance_for(key: String) -> Node3D:
+	if primitives:
+		return null
 	if not library.has(key):
 		var path := "res://assets/art/%s.glb" % key
 		library[key] = load(path) if ResourceLoader.exists(path) else null
 	var packed: PackedScene = library[key]
 	if not packed:
 		return null
-	var model := packed.instantiate() as Node3D
-	stage.add_child(model)
-	return model
+	return packed.instantiate() as Node3D
 
 func change_map(id: String) -> void:
 	if terrain:
 		terrain.free()
 	terrain = instance_for("maps/" + id)
+	if terrain:
+		stage.add_child(terrain)
+
+func part(parent: Node3D, size_m: Vector3, offset: Vector3, color: Color) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size_m
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh.material = material
+	var block := MeshInstance3D.new()
+	block.mesh = mesh
+	block.position = offset
+	parent.add_child(block)
+
+func primitive(unit: Node2D) -> Node3D:
+	var body := Node3D.new()
+	body.name = "Primitive"
+	var dark := Color("253633")
+	var brass := Color("ffce66")
+	if unit is Tower:
+		part(body,Vector3(0.48,0.12,0.48),Vector3(0,0.06,0),dark)
+		var head := Node3D.new()
+		head.name = "TurretHead"
+		body.add_child(head)
+		part(head,Vector3(0.32,0.13,0.32),Vector3(0,0.19,0),Color("83984b"))
+		match unit.kind:
+			"radar_tower":
+				part(head,Vector3(0.09,0.12,0.53),Vector3(0,0.32,0),brass)
+			"aa_gun":
+				for z: float in [-0.08,0.08]:
+					part(head,Vector3(0.35,0.06,0.05),Vector3(0.2,0.29,z),brass)
+			_:
+				var length := 0.44 if unit.kind == "at_gun" else 0.3
+				var width := 0.16 if unit.kind == "mortar" else 0.07
+				part(head,Vector3(length,0.09,width),Vector3(length/2,0.3,0),brass)
+		for i: int in unit.profile.level:
+			part(body,Vector3(0.045,0.03,0.07),Vector3(-0.09+i*0.09,0.14,0.2),brass)
+	else:
+		var length: float = {"I":0.17,"B":0.32,"T":0.41,"D":0.23}[unit.kind]
+		part(body,Vector3(length,0.14,0.2),Vector3(0,0.07,0),Color("c3442a"))
+		if unit.kind == "D":
+			part(body,Vector3(0.08,0.05,0.45),Vector3(0,0.19,0),dark)
+		elif unit.kind == "T":
+			part(body,Vector3(0.32,0.1,0.09),Vector3(0.1,0.2,0),dark)
+		else:
+			part(body,Vector3(0.06,0.05,0.12),Vector3(length/4,0.2,0),dark)
+	return body
 
 func forget(id: int) -> void:
-	var record: Dictionary = figures[id]
-	if record.model:
-		record.model.free()
+	figures[id].slot.free()
 	figures.erase(id)
 
 func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 	var id := unit.get_instance_id()
-	var first := not figures.has(id)
-	if first:
+	if not figures.has(id):
+		var anchor := Node3D.new()
+		anchor.name = "VisualSlot"
+		stage.add_child(anchor,true)
+		figures[id] = {"slot":anchor, "key":"", "model":null, "head":null}
 		unit.tree_exiting.connect(forget.bind(id), CONNECT_ONE_SHOT)
-	if first or figures[id].key != key:
-		if not first:
-			forget(id)
-		var model := instance_for(key)
-		var head := model.find_child("Head",true,false) as Node3D if model else null
-		figures[id] = {"key":key, "model":model, "head":head}
-		unit.modeled = model != null
-		unit.queue_redraw()
 	var record: Dictionary = figures[id]
-	var body: Node3D = record.model
-	if body:
-		body.position = Vector3(unit.position.x/100,0,unit.position.y/100)
-		if turret and record.head:
-			record.head.rotation.y = -angle
-		elif not turret:
-			body.rotation.y = -angle
+	var slot: Node3D = record.slot
+	if record.key != key:
+		if record.model:
+			record.model.free()
+		var model := instance_for(key)
+		if not model:
+			model = primitive(unit)
+		slot.add_child(model)
+		record.key = key
+		record.model = model
+		record.head = model.find_child("TurretHead",true,false)
+		if not record.head:
+			record.head = model.find_child("Head",true,false)
+		unit.modeled = true
+		unit.queue_redraw()
+	slot.position = Vector3(unit.position.x/100,0,unit.position.y/100)
+	if turret and record.head:
+		record.head.rotation.y = -angle
+	elif not turret:
+		slot.rotation.y = -angle
 
 func update_figures(towers: Dictionary, units: Array[Enemy]) -> void:
 	for t: Tower in towers.values():

@@ -4,6 +4,11 @@ const INK := Color("233834")
 const PAPER := Color("e6d9b4")
 const GOLD := Color("ffd481")
 @export var effects_enabled := true
+var voice_state := "absent"
+var voice_detail := ""
+var transcript := ""
+var entry: LineEdit
+var shake := Vector2.ZERO
 var overlay := Node2D.new()
 var diorama := preload("diorama.gd").new()
 var rest_position := Vector2.ZERO
@@ -54,6 +59,8 @@ func attach(label: String, path: String) -> void:
 			add_child(module)
 	if not module:
 		return
+	if label == "Voice":
+		setup_voice(module)
 	if module.has_signal("command_parsed"):
 		module.connect("command_parsed", command_received)
 	elif module.has_signal("command_received"):
@@ -75,6 +82,62 @@ func attach(label: String, path: String) -> void:
 					connect(event,handler)
 				break
 
+func setup_voice(module: Node) -> void:
+	voice_state = "starting"
+	if module.has_signal("voice_status_changed"):
+		module.connect("voice_status_changed", voice_status)
+	if module.has_signal("transcript_changed"):
+		module.connect("transcript_changed", func(phrase: String) -> void: transcript = phrase)
+	# Older Voice owns a bottom-left panel. Keep its submit signal and F2 focus.
+	var fields := module.find_children("*","LineEdit",true,false)
+	if not fields.is_empty():
+		entry = fields[0]
+		var panel := entry.get_parent()
+		if not module.has_signal("voice_status_changed"):
+			var labels := panel.find_children("*","Label",true,false)
+			if not labels.is_empty():
+				var reason: Label = labels[0]
+				voice_status("ready" if reason.text.is_empty() else "unavailable",reason.text)
+				for label: Label in labels:
+					label.modulate.a = 0
+					label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		entry.reparent(hud,false)
+		entry.show()
+	elif module.has_method("submit_text"):
+		entry = LineEdit.new()
+		hud.add_child(entry)
+		entry.text_submitted.connect(Callable(module,"submit_text"))
+		entry.text_submitted.connect(func(_value: String) -> void: entry.clear())
+	if entry:
+		entry.tooltip_text = voice_detail
+		entry.custom_minimum_size = Vector2.ZERO
+		entry.position = Vector2(835,698)
+		entry.size = Vector2(427,39)
+		entry.placeholder_text = "Текстовый приказ  ·  Enter"
+		entry.text_submitted.connect(func(value: String) -> void: transcript = value)
+
+func voice_status(state: String, detail: String) -> void:
+	voice_state = state.to_lower()
+	voice_detail = detail
+	if entry:
+		entry.tooltip_text = detail
+
+func draw_voice() -> void:
+	var status := "Голос недоступен"
+	match voice_state:
+		"absent": status = "Нет модуля Voice"
+		"denied","permission_denied","refused": status = "Доступ запрещён"
+		"ready","listening","idle","silent","active","speaking":
+			status = "Речь" if mic > 0.02 or voice_state == "speaking" else "Тишина"
+		"starting","loading": status = "Подключение…"
+		"permission","permission_required": status = "Запрос доступа"
+	draw_rect(Rect2(0,692,1280,53),Color("112622"))
+	note(18,725,status,18,GOLD)
+	for i: int in 12:
+		draw_rect(Rect2(222+i*8,708,5,21),Color("75dcad") if mic*12>i else Color("47645d"))
+	var phrase := transcript if transcript else "Последняя фраза появится здесь"
+	note(340,725,phrase.left(40)+("…" if phrase.length()>40 else ""),17,PAPER,475)
+
 func _on_text_command_parsed(command: Dictionary) -> void:
 	order(command, false)
 
@@ -93,7 +156,7 @@ func button(key: String, caption: String, x: int, y: int, width: int, action: Ca
 	b.add_theme_color_override("font_color",PAPER)
 	for style: String in ["normal","hover","pressed","disabled"]:
 		var box := StyleBoxFlat.new()
-		box.bg_color = Color("385149") if style == "normal" else Color("826239")
+		box.bg_color = Color("b86a15") if key == "start" else Color("385149") if style == "normal" else Color("826239")
 		if style == "disabled":
 			box.bg_color = INK
 		b.add_theme_stylebox_override(style,box)
@@ -142,8 +205,11 @@ func _process(dt: float) -> void:
 	if not paused:
 		pulse_angle = fmod(pulse_angle + dt * TAU * (0.5 + heat.value / 100), TAU)
 	position = rest_position
-	if effects_enabled and strike in ["airstrike", "artillery"] and effect > 0.33 and not ended:
-		position += Vector2.from_angle(effect * 190) * 3 * scale
+	if effects_enabled and map_id == "river" and strike in ["airstrike", "artillery"] and effect > 0.33 and not ended:
+		shake = Vector2.from_angle(effect * 190) * 3
+	else:
+		shake = Vector2.ZERO
+	diorama.effects_enabled = effects_enabled
 	diorama.update_figures(towers,units)
 	refresh()
 	overlay.queue_redraw()
@@ -176,20 +242,35 @@ func _draw() -> void:
 	if map_id.is_empty():
 		return
 	draw_rect(Rect2(0,-55,1600,800),INK)
+	draw_set_transform(shake)
 	if not diorama.terrain:
-		draw_landscape()
+		if diorama.backdrop:
+			draw_texture_rect(diorama.backdrop,Rect2(0,0,1280,720),false)
+		else:
+			draw_landscape()
 		draw_road()
+	for unit: Node2D in towers.values()+units:
+		var radius := 31 if unit is Tower else 13
+		draw_set_transform(unit.position+shake+Vector2(3,3),0,Vector2(1,0.56))
+		draw_circle(Vector2.ZERO,radius,Color(INK,0.35))
+	draw_set_transform(shake)
 	draw_texture(diorama.get_texture(),Vector2.ZERO)
+	draw_set_transform(Vector2.ZERO)
 	draw_board()
+	draw_voice()
 
 func draw_landscape() -> void:
 	draw_rect(Rect2(0,0,1280,720),PAPER)
 	var water := Color("82afad")
 	if map_id == "river":
+		draw_rect(Rect2(0,0,1280,720),Color("93ad70"))
 		var bend := PackedVector2Array()
-		for y: int in range(0,721,8):
-			bend.append(Vector2(830+110*sin(y/108.0),y))
-		draw_polyline(bend,water,110,true)
+		for x: int in range(-80,1361,8):
+			bend.append(Vector2(x,360+34*sin((x-600)/131.0)))
+		draw_polyline(bend,Color("73875b"),172,true)
+		draw_polyline(bend,Color("c7b984"),148,true)
+		draw_polyline(bend,Color("377e82"),130,true)
+		draw_polyline(bend,Color("408f90"),110,true)
 	else:
 		draw_rect(Rect2(0,0,340,350),water)
 		for y: int in [50,160,270]:
@@ -201,10 +282,22 @@ func draw_landscape() -> void:
 
 func draw_road() -> void:
 	var road := PackedVector2Array(ROUTES[map_id])
-	draw_polyline(road,Color("947957"),44)
-	draw_polyline(road,Color("c4ab80"),36)
+	draw_polyline(road,Color("826247"),64)
+	draw_polyline(road,Color("d0ae7d"),54)
 	for i: int in road.size()-1:
 		draw_dashed_line(road[i],road[i+1],INK,2,14)
+
+	if map_id == "river":
+		for y: int in [180,540]:
+			draw_circle(Vector2(600,y),27,Color("d0ae7d"))
+		draw_rect(Rect2(561,299,78,120),Color(INK,0.34))
+		draw_rect(Rect2(562,295,76,120),Color("67442e"))
+		for i: int in 10:
+			draw_rect(Rect2(565,296+i*12,70,10),Color("d9a361") if i%2 else Color("c59258"))
+		for x: int in [562,632]:
+			draw_rect(Rect2(x,295,6,120),Color("825531"))
+			for y: int in range(295,416,38):
+				draw_rect(Rect2(x-2,y,10,9),Color("f1c280"))
 
 func draw_board() -> void:
 	var road := PackedVector2Array(ROUTES[map_id])
@@ -212,7 +305,8 @@ func draw_board() -> void:
 		for x: int in [52,112,172,232]:
 			var p := road[0] + Vector2(x,0)
 			draw_polyline(PackedVector2Array([p+Vector2(-12,-11),p,p+Vector2(-12,11)]),Color("b12f22"),5,true)
-	note(1200,506,"ШТАБ")
+	draw_rect(Rect2(1188,480,92,34),INK)
+	note(1200,505,"ШТАБ",20,GOLD)
 	var t: Tower = towers.get(selected)
 	if t:
 		draw_arc(t.position,t.radius,0,TAU,96,Color(INK,0.45),2)
@@ -230,7 +324,10 @@ func draw_board() -> void:
 		hex.append(hex[0])
 		draw_polyline(hex,color,4,true)
 		var suffix := " · %d" % towers[slot].profile.level if towers.has(slot) else ""
-		note(p.x-85,p.y+54,NAMES[slot]+suffix,18,INK,170)
+		var title: String = NAMES[slot]+suffix
+		var w := ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+18
+		draw_rect(Rect2(p.x-w/2,p.y+32,w,27),INK)
+		note(p.x-85,p.y+53,title,18,PAPER,170)
 	for key: String in ABILITIES:
 		if buttons[key].is_hovered() and not buttons[key].disabled:
 			var center: Vector2 = marks[selected]
@@ -247,13 +344,13 @@ func draw_board() -> void:
 					origin.lerp(impact,b)+Vector2.UP*460*b*(1-b),Color("ca3928"),4)
 		draw_circle(impact,blast,Color(1,0.45,0,effect))
 		draw_arc(impact,blast,0,TAU,72,Color("ae4328"),4)
+	draw_rect(Rect2(1280,0,320,720),INK)
 	note(310,-20,"ШТАБ  %d / 15      КРЕДИТЫ  %d      ВОЛНА  %d / 8" % [ceili(hp),money,wave.index],21,GOLD)
 	note(1300,35,NAMES[selected],24,GOLD)
 	note(1300,61,"%s · ур. %d" % [NAMES[t.kind],t.profile.level] if t else "Свободная позиция",18,PAPER)
 	note(1300,437,"ПОДДЕРЖКА",17,GOLD)
 	note(1300,617,"Приказ",17,GOLD)
 	note(1290,645,message,15,PAPER,300)
-	note(1300,687,"Микрофон  %d%%" % roundi(mic*100) if has_node("Voice") else "Управление мышью",16,PAPER)
 	if not wave.active and wave.index > 0 and not ended:
 		var warning: String = {2:"ДРОНЫ",4:"БРОНЯ",7:"Последняя закупка"}.get(wave.index,"Подготовка")
 		note(20,36,"%s   ·   %d с" % [warning,ceili(wave.preparation)],22)

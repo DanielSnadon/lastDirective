@@ -102,7 +102,9 @@ func _draw() -> void:
 	var ink := Color("243937")
 	var gold := Color("ffc458")
 	if flash > 0:
-		draw_line(Vector2.ZERO, aim, gold, 3)
+		var muzzle := aim.normalized()*minf(aim.length(),32)
+		draw_line(muzzle, aim, gold, 2)
+		draw_circle(muzzle,flash*95,Color("fff1a7"))
 		if kind == "mortar":
 			draw_arc(aim,90,0,TAU,48,gold,3)
 	if accent > 0:

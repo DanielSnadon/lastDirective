@@ -4,6 +4,12 @@ const Tower := preload("tower.gd")
 const Enemy := preload("enemy.gd")
 const MODELS := {"I":"infantry","B":"apc","T":"tank","D":"drone"}
 var primitives := "--primitives" in OS.get_cmdline_user_args()
+var camera := Camera3D.new()
+var sun := DirectionalLight3D.new()
+var fill := DirectionalLight3D.new()
+var effects_enabled := true
+var inclined := false
+var backdrop: Texture2D
 var stage := Node3D.new()
 var terrain: Node3D
 var library := {}
@@ -15,18 +21,15 @@ func _ready() -> void:
 	own_world_3d = true
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(stage)
-	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.size = 7.2
 	camera.position = Vector3(6.4,12,3.6)
 	camera.rotation.x = -PI/2
 	stage.add_child(camera)
-	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58,45,0)
 	sun.shadow_enabled = true
 	stage.add_child(sun)
-	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-35,-135,0)
 	fill.light_energy = 0.55
 	stage.add_child(fill)
@@ -45,7 +48,19 @@ func instance_for(key: String) -> Node3D:
 func change_map(id: String) -> void:
 	if terrain:
 		terrain.free()
-	terrain = instance_for("maps/" + id)
+	inclined = id == "river"
+	var pitch := deg_to_rad(40 if inclined else 90)
+	camera.rotation.x = -pitch
+	camera.position = Vector3(6.4,0,3.6) + camera.basis.z * 14
+	sun.rotation_degrees = Vector3(-68,-135,0) if inclined else Vector3(-58,45,0)
+	sun.light_color = Color("ffe0b0") if inclined else Color.WHITE
+	sun.light_energy = 0.88 if inclined else 1.0
+	fill.rotation_degrees = Vector3(-35,35,0) if inclined else Vector3(-35,-135,0)
+	fill.light_color = Color("b6d4ff") if inclined else Color.WHITE
+	fill.light_energy = 0.32 if inclined else 0.55
+	var path := "res://assets/art/maps/river_backdrop.png"
+	backdrop = load(path) if inclined and not primitives and ResourceLoader.exists(path) else null
+	terrain = null if inclined else instance_for("maps/" + id)
 	if terrain:
 		stage.add_child(terrain)
 
@@ -98,6 +113,10 @@ func forget(id: int) -> void:
 	figures[id].slot.free()
 	figures.erase(id)
 
+func project_ground(point: Vector2) -> Vector3:
+	var depth := sin(deg_to_rad(40)) if inclined else 1.0
+	return Vector3(point.x/100,0,3.6+(point.y-360)/(100*depth))
+
 func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 	var id := unit.get_instance_id()
 	if not figures.has(id):
@@ -122,7 +141,13 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 			record.head = model.find_child("Head",true,false)
 		unit.modeled = true
 		unit.queue_redraw()
-	slot.position = Vector3(unit.position.x/100,0,unit.position.y/100)
+	slot.position = project_ground(unit.position)
+	if inclined:
+		angle = atan2(sin(angle)/sin(deg_to_rad(40)),cos(angle))
+	if turret and inclined:
+		var t := unit as Tower
+		var progress := clampf(1.0-t.accent/0.22,0,1)
+		slot.position.y = 0.33 * absf(cos(progress*PI*1.5)) * (1-progress) if effects_enabled else 0.0
 	if turret and record.head:
 		record.head.rotation.y = -angle
 	elif not turret:

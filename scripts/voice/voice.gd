@@ -1,5 +1,7 @@
 extends Node
 
+signal voice_status_changed(state: String, detail: String)
+signal transcript_changed(text: String)
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
 signal rally_called()
@@ -22,14 +24,15 @@ var _generation := 0
 var _level := 0.0
 var _bus := ""
 var _capture: AudioEffectCapture
-var _model: Resource
-var _recognizer: Node
+const LocalVosk := preload("local_vosk.gd")
+var _worker: LocalVosk
 var _mic: AudioStreamPlayer
-var _mouse_hint: Label
 
 
 var _panel: VBoxContainer
-var _reason: Label
+var _status := ""
+var _permission: ConfirmationDialog
+var _allowed := false
 var _last_frames := 0
 var _stalled_seconds := 0.0
 var _stalled := false
@@ -42,33 +45,92 @@ func _ready() -> void:
 	layer.add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_reason = Label.new()
-	_panel.add_child(_reason)
-	_mouse_hint = Label.new()
-	_mouse_hint.text = "Текстовые приказы не подключены. Управляйте мышью."
-	_panel.add_child(_mouse_hint)
-	_update_mouse_hint.call_deferred()
 	_field = LineEdit.new()
 	_field.placeholder_text = "Приказ + Enter"
 	_field.custom_minimum_size.x = 420
 	_panel.add_child(_field)
 	_field.text_submitted.connect(submit_text)
 	_field.text_submitted.connect(func(_text: String) -> void: _field.clear())
-	_set_status(_start_microphone())
+	_panel.visible = show_text_input
+	_permission = ConfirmationDialog.new()
+	_permission.title = "Голосовые приказы"
+	_permission.dialog_text = "Разрешить доступ к микрофону до выхода из игры?\nРечь обрабатывается локально без сохранения и отправки."
+	_permission.ok_button_text = "Разрешить"
+	_permission.cancel_button_text = "Без микрофона"
+	add_child(_permission)
+	_permission.confirmed.connect(_allow_microphone)
+	_permission.canceled.connect(_deny_microphone)
+	_publish_initial.call_deferred()
 
 
-func _set_status(message: String) -> void:
-	_reason.text = message
-	_reason.visible = not message.is_empty()
-	_panel.visible = _reason.visible or show_text_input or _field.has_focus() or not _field.text.is_empty()
+func _publish_initial() -> void:
+	if _worker or _status != "":
+		return
+	if OS.get_name() != "Windows" or not FileAccess.file_exists(LocalVosk.RUNTIME) or not FileAccess.file_exists(model_path):
+		_set_status("Нет модуля или модели · F2 текст", "missing")
+	else:
+		_set_status("F3 микрофон · F2 текст", "disabled")
+
+
+func _allow_microphone() -> void:
+	if _worker:
+		return
+	if not ProjectSettings.get_setting("audio/driver/enable_input", false) \
+			or AudioServer.get_input_device_list().is_empty() or AudioServer.get_driver_name() == "Dummy":
+		_set_status("Нет устройства ввода · F3 повторить")
+		return
+	_allowed = true
+	_start_worker(AudioStreamMicrophone.new())
+
+
+func _start_worker(source: AudioStream) -> void:
+	_set_status("Загрузка модели…", "loading")
+	_worker = LocalVosk.new()
+	_worker.started.connect(_start_capture.bind(source), CONNECT_DEFERRED)
+	_worker.failed.connect(_worker_failed, CONNECT_DEFERRED)
+	_worker.final.connect(_worker_result, CONNECT_DEFERRED)
+	if _worker.start(model_path, int(AudioServer.get_mix_rate())) != OK:
+		_worker_failed()
+
+
+func _worker_result(text: String, epoch: int) -> void:
+	_on_final(1.0, text, epoch)
+
+
+func _worker_failed() -> void:
+	_stop_voice()
+	_set_status("Ошибка Vosk · F3 повторить")
+
+
+func _deny_microphone() -> void:
+	_allowed = false
+	_set_status("Доступ отклонён · F3 повторить", "denied")
+
+
+func _set_status(message: String, state: String = "error") -> void:
+	_status = message
+	_panel.visible = not message.is_empty() or show_text_input or _field.has_focus() or not _field.text.is_empty()
+	if message.is_empty():
+		voice_status_changed.emit("ready", "Микрофон включён")
+	else:
+		voice_status_changed.emit(state, message)
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_F3 and _mic:
+		get_viewport().set_input_as_handled()
+		_stop_voice()
+		_set_status("F3 микрофон · F2 текст", "disabled")
+	elif event.keycode == KEY_F3 and not _worker and not _permission.visible:
+		get_viewport().set_input_as_handled()
+		_permission.popup_centered()
+	elif event.keycode == KEY_F2:
 		get_viewport().set_input_as_handled()
 		if _field.has_focus():
 			_field.release_focus()
-			_set_status(_reason.text)
+			_panel.visible = not _status.is_empty() or show_text_input or not _field.text.is_empty()
 		else:
 			_panel.show()
 			_field.grab_focus()
@@ -90,29 +152,12 @@ func _observe_capture(frames: int, delta: float) -> void:
 			# Retire unfinished speech without erasing a typed order.
 			_generation += 1
 			if _capture:
-				_reset_recognizer()
+				_capture.clear_buffer()
 
 
-func _update_mouse_hint() -> void:
-	if _mouse_hint:
-		_mouse_hint.visible = text_command_parsed.get_connections().is_empty()
-
-
-func _start_microphone() -> String:
-	if not ClassDB.class_exists("SpeechRecognizer"):
-		return "Модуль gdvosk не установлен."
-	if not ResourceLoader.exists(model_path):
-		return "Модель распознавания не найдена."
-	if not ProjectSettings.get_setting("audio/driver/enable_input", false) \
-			or AudioServer.get_input_device_list().is_empty() or AudioServer.get_driver_name() == "Dummy":
-		return "Микрофон недоступен. "
-	_model = load(model_path)
-	if not _model or not _model.is_class("VoskModel"):
-		return "Модель недоступна. "
-	return _start_capture(AudioStreamMicrophone.new())
-
-
-func _start_capture(source: AudioStream) -> String:
+func _start_capture(source: AudioStream) -> void:
+	if not _worker or (source is AudioStreamMicrophone and not _allowed):
+		return
 	var index := AudioServer.bus_count
 	_bus = "VoiceCapture%d" % get_instance_id()
 	AudioServer.add_bus()
@@ -125,14 +170,12 @@ func _start_capture(source: AudioStream) -> String:
 	_mic.bus = _bus
 	_mic.stream = source
 	add_child(_mic)
-	_reset_recognizer()
 	_mic.play()
-	return ""
+	_set_status("")
 
 
 func _on_map_changed(map_id: String) -> void:
 	_map = map_id
-	_update_mouse_hint()
 	_on_battle_ended()
 
 
@@ -157,32 +200,17 @@ func _clear_input() -> void:
 	_level = 0.0
 	speech_activity.emit(0.0)
 	if _capture:
-		_reset_recognizer()
-
-
-func _reset_recognizer() -> void:
-	if _recognizer:
-		_recognizer.set_process(false)
-		_recognizer.queue_free()
-		_recognizer = null
-	_capture.clear_buffer()
-	if _map not in ["river", "port"]:
-		return
-	_recognizer = ClassDB.instantiate("SpeechRecognizer") as Node
-	_recognizer.set("recording_bus_name", _bus)
-	_recognizer.set("vosk_model", _model)
-	_recognizer.connect("result", _on_final.bind(_generation))
-	add_child(_recognizer)
+		_capture.clear_buffer()
 
 
 func _on_final(_confidence: float, phrase: String, generation: int) -> void:
 	if generation != _generation or _stalled:
 		return
+	transcript_changed.emit(phrase)
 	_dispatch(phrase, true)
 
 
 func submit_text(phrase: String) -> void:
-	_update_mouse_hint()
 	_dispatch(phrase, false)
 
 
@@ -205,23 +233,47 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	if not spoken:
 		text_command_parsed.emit(command)
 		return
-	if command.action != "none":
+	if not _capture and command.action != "none":
 		_level = minf(1.0, _level + 0.65)
 		speech_activity.emit(_level)
 	command_parsed.emit(command)
 
 
 func _process(delta: float) -> void:
-	if _capture and _recognizer:
+	if _capture and _worker:
 		_observe_capture(_capture.get_pushed_frames(), delta)
+		var frames := _capture.get_buffer(_capture.get_frames_available())
+		if not frames.is_empty() and _map == "river":
+			_worker.submit(frames, _generation)
+		var peak := 0.0
+		for sample: Vector2 in frames:
+			peak = maxf(peak, absf(sample.x))
+		_level = maxf(_level, clampf((peak - 0.01) * 4.0, 0.0, 1.0))
 	if _level > 0.0:
 		_level = move_toward(_level, 0.0, delta / 1.8)
 		speech_activity.emit(_level)
 
 
 func _exit_tree() -> void:
+	_stop_voice()
+
+
+func _stop_voice() -> void:
+	_allowed = false
+	_generation += 1
+	_stalled = false
+	_stalled_seconds = 0.0
+	_last_frames = 0
+	_level = 0.0
+	speech_activity.emit(0.0)
+	if _worker:
+		_worker.close()
+		_worker = null
+	_capture = null
 	if _mic:
 		_mic.stop()
+		_mic.queue_free()
+		_mic = null
 		var index := AudioServer.get_bus_index(_bus)
 		if index > 0:
 			AudioServer.remove_bus(index)

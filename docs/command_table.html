@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Последняя директива · Штабные учения</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#282b20;background:radial-gradient(ellipse at top,#bb8855,transparent 70%),repeating-linear-gradient(#452e22 0,#65432d 4px,#553623 7px,#40271d 95px,#211916 97px);font:16px system-ui}
+main{width:min(1180px,97%);margin:2vh auto;background:#e6d7ae;box-shadow:0 12px 40px #160f09;padding:14px}
+header,form,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font:bold 20px monospace;letter-spacing:2px;margin:0 auto 0 0}
+button,input{font:inherit;padding:9px;border:1px solid #625840;background:#f2e6c6;color:inherit}
+button{cursor:pointer;box-shadow:0 2px #786644}button:hover,button[aria-pressed=true]{background:#364535;color:#fff4d3}
+article{display:grid;grid-template-columns:1fr 180px;gap:12px;margin:14px 0}
+#board{position:relative;align-self:center;background:#d8cc9f;border:1px solid #726746;overflow:hidden}
+svg{display:block;width:100%}.slot{position:absolute;transform:translate(-50%,-50%);background:transparent!important;color:#272c20!important;border:none;box-shadow:none;padding:0;font:bold clamp(11px,1.3vw,17px) monospace}
+.slot b{display:grid;place-items:center;margin:auto;width:3.5em;height:3em;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:#fff2cf;border-block:4px solid #6c6649}
+.slot.filled b{background:#374834;color:white}.slot:hover b,.slot[aria-pressed=true] b{background:#a13d25;color:white}
+.slot span{background:#f7ecd0;padding:1px 5px}nav{display:grid;gap:5px}nav button{text-align:left;font-size:14px}input{flex:1;min-width:160px}
+output{display:block;margin:10px 0;background:#343c30;color:#fff0c4;padding:12px;font-family:monospace}
+small{display:block;line-height:1.55}strong{color:#883721}
+@media(max-width:850px){article{display:block}nav{grid-template-columns:repeat(3,1fr);margin-top:8px}#board{min-width:630px}section{overflow:auto}}
+</style>
+<main>
+<header><h1>ПОСЛЕДНЯЯ ДИРЕКТИВА</h1><button id="river">01 Переправа</button><button id="port">02 Порт</button><button id="reset">Сброс карты</button></header>
+<article><section><div id="board"></div></section><nav id="tray"></nav></article>
+<strong id="status"></strong>
+<output id="log" aria-live="polite"></output>
+<form id="orders"><input id="phrase" aria-label="Текст приказа" autocomplete="off"><button>Отдать приказ</button></form>
+<p><small>ШТАБНЫЕ УЧЕНИЯ · Выберите жетон, затем действие справа или введите приказ. Наведите курсор на действие для просмотра радиуса. Крест обозначает точку удара. Красный пунктир ведёт к штабу.</small>
+<small>Макет интерфейса без микрофона, врагов и перезарядок. На каждой карте свой запас кредитов. Удары оставляют только отметку.</small></p>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const words=[["мост","переправу","переправа"],["мельница","мельницу","мельничку"],["брод","отмель"],["высота","высоту","холм"],["склад","базу","база"],["ворота","въезд"],["причал","пирс"],["ангар","навес"],["маяк","вышку","вышка"],["кран","подъёмник"],["док","эллинг"],["форт","бастион"],["пулемёт","пулемётное гнездо"],["миномёт","миномётный расчёт"],["зенитку","зенитка","ПВО"],["пушку","пушка","противотанковую пушку"],["радар","РЛС"],["авиаудар","авиацию"],["залп","артиллерию"],["импульс","ЭМИ"],["усиль","улучши"]]
+const routes=[[[0,180],[600,180],[600,540],[1280,540]],[[0,540],[380,540],[380,180],[910,180],[910,540],[1280,540]]]
+const slots=[[[180,270],[410,90],[690,230],[510,460],[830,450],[1100,630]],[[200,450],[470,400],[520,90],[790,270],[1000,350],[1130,630]]]
+const labels=['Пулемёт','Миномёт','Зенитка','Пушка','Радар','Авиаудар','Залп','Импульс','Усилить']
+const cost=[80,130,100,150,90],radius=[185,300,250,240,270,150,210,190]
+const blank=()=>({money:300,units:{}})
+const maps=[blank(),blank()]
+let m=0,i=0,mark=null
+function target(path,[x,y]){
+ let best=Infinity,point
+ for(let n=1;n<path.length;n++){
+  let [a,b]=path[n-1],[c,d]=path[n]
+  let u=Math.max(Math.min(a,c),Math.min(x,Math.max(a,c))),v=Math.max(Math.min(b,d),Math.min(y,Math.max(b,d)))
+  let dist=Math.hypot(x-u,y-v)
+  if(dist<best){best=dist;point=[u,v]}
+ }
+ return point
+}
+function nameOf(j){return words[m*6+j][0].toUpperCase()}
+function price(k){
+ let unit=maps[m].units[i]
+ return k===8?(unit&&unit.lv<3?Math.ceil(cost[unit.k]*[.5,.75,1][unit.lv]):0):cost[k]||0
+}
+function preview(k){
+ const pos=slots[m][i],strike=k>=5&&k<8
+ const [x,y]=strike?target(routes[m],pos):pos
+ const r=radius[k===8?maps[m].units[i]?.k:k]
+ $('range').innerHTML=r?'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-width="3" stroke-dasharray="9 6"/>'+(strike?'<path transform="translate('+x+' '+y+')" d="M-20 0H20M0 -20V20" stroke="#812817" stroke-width="6"/>':''):''
+ $('range').style.color=strike?'#92371e':'#254d3d'
+}
+function render(msg){
+ const state=maps[m],path=routes[m].join(' ')
+ $('river').setAttribute('aria-pressed',m===0)
+ $('port').setAttribute('aria-pressed',m===1)
+ $('board').innerHTML=`<svg viewBox="0 0 1280 720">
+ <defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#554831" opacity=".3"/></pattern></defs>
+ <path fill="#93996b" opacity=".6" d="M0 0H310L230 120 90 105 0 160ZM720 0H1280V380L1120 330 910 105ZM0 720V480L240 400 410 720Z"/>
+ ${m?'<path fill="#799599" d="M0 0H320V100H180V150H320V230H130V280H320V350H0ZM990 0H1280V260H1120V200H1280V130H990Z"/>':'<path d="M-50 325Q350 505 625 355T1330 280" stroke="#799599" fill="none" stroke-width="105"/>'}
+ <rect width="1280" height="720" fill="url(#grid)"/>
+ <polyline points="${path}" fill="none" stroke="#796b50" stroke-width="46"/>
+ <polyline points="${path}" fill="none" stroke="#f1dfb3" stroke-width="38"/>
+ <polyline points="${path}" fill="none" stroke="#9d432b" stroke-dasharray="18 10" stroke-width="5"/>
+ <g font-family="monospace" font-size="24" font-weight="bold" fill="#72301f"><text x="15" y="${routes[m][0][1]-30}">ВХОД →</text><text x="1195" y="505">ШТАБ</text></g>
+ <g id="range"></g></svg>`
+ slots[m].forEach(([x,y],j)=>{
+  let b=document.createElement('button'),u=state.units[j]
+  b.className='slot'+(u?' filled':'')
+  b.style.left=x/12.8+'%';b.style.top=y/7.2+'%'
+  b.setAttribute('aria-pressed',i===j)
+  b.innerHTML='<b>'+(u?['ПЛ','МН','ЗН','ПТ','РЛ'][u.k]+' '+u.lv:'+')+'</b><span>'+nameOf(j)+'</span>'
+  b.onclick=()=>{i=j;mark=null;render(state.units[j]?labels[state.units[j].k]+' · уровень '+state.units[j].lv:'Позиция свободна')}
+  $('board').append(b)
+ })
+ $('tray').replaceChildren()
+ labels.forEach((v,k)=>{
+  let b=document.createElement('button')
+  b.textContent=v+(price(k)?' · '+price(k):'')
+  b.onmouseenter=b.onfocus=()=>preview(k)
+  b.onmouseleave=b.onblur=()=>preview(mark??8)
+  b.onclick=()=>act(k)
+  $('tray').append(b)
+ })
+ $('status').textContent=nameOf(i)+'   /   Кредиты '+state.money
+ $('log').textContent=msg
+ $('phrase').placeholder=m?'Залп на ангар':'Пулемёт на мост'
+ preview(mark??8)
+}
+function act(k){
+ let state=maps[m],u=state.units[i],p=price(k)
+ mark=null
+ if(k<5&&u)return render('Позиция занята. Можно усилить орудие.')
+ if(k===8&&!u)return render('Сначала постройте башню.')
+ if(k===8&&u.lv===3)return render('Достигнут уровень 3.')
+ if(p>state.money)return render('Не хватает кредитов — '+(p-state.money))
+ state.money-=p
+ if(k<5)state.units[i]={k,lv:0}
+ else if(k===8)u.lv++
+ else mark=k
+ render(k===8?'Позиция усилена · уровень '+u.lv:labels[k]+' · '+nameOf(i)+(mark===null?' · установлено':' · зона удара отмечена'))
+}
+const norm=s=>s.toLowerCase().replaceAll('ё','е').replace(/\p{P}/gu,' ').trim().replace(/\s+/g,' ')
+function parse(s){
+ for(let j=0;j<6;j++)for(let k=0;k<9;k++)
+ for(let a of words[12+k])for(let t of words[m*6+j])
+ if(norm(a+(k===8?' ':' на ')+t)===norm(s))return [j,k]
+}
+$('orders').onsubmit=e=>{
+ e.preventDefault()
+ let result=parse($('phrase').value)
+ if(!result){$('log').textContent='Приказ не распознан. Проверьте название позиции.';return}
+ i=result[0];act(result[1]);$('phrase').value=''
+}
+function switchMap(n){
+ m=n;i=0;mark=null;$('phrase').value=''
+ render(m?'Эвакуация началась. Держите причал.':'Колонна на подходе. Прикройте мост.')
+}
+$('river').onclick=()=>switchMap(0)
+$('port').onclick=()=>switchMap(1)
+$('reset').onclick=()=>{maps[m]=blank();switchMap(m)}
+switchMap(0)
+</script></html>

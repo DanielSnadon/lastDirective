@@ -30,6 +30,8 @@ const FORMS := {
 		"залп": "artillery", "артиллерию": "artillery",
 		"импульс": "emp_flare", "эми": "emp_flare",
 	},
+	"activate": {"активируй": ""},
+	"special": {"спецрежим": ""},
 	"upgrade": {
 		"усиль": "", "улучши": "",
 	},
@@ -72,6 +74,13 @@ const WAVE_START := ["начатьволну", "запуститьволну", "
 
 
 func parse_normalized(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
+	var order := resolve_order(phrase, map_id, allow_short)
+	if order.action == "skill":
+		return {"action": "none", "target": "", "tower_type": "", "ability_name": ""}
+	return order
+
+
+func resolve_order(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
 	var compact := phrase.replace(" ", "")
 	if map_id in ["river", "port"] and compact.length() in range(5, 40):
 		var command := _match_order(compact, map_id, allow_short)
@@ -112,10 +121,13 @@ func _match_order(text: String, map_id: String, allow_short: bool) -> Dictionary
 			var prefix := text.left(-size)
 			var has_na := prefix.ends_with("на")
 			var word := prefix.trim_suffix("на")
-			for action: String in ["upgrade", "build", "ability"]:
+			for action: String in ["upgrade", "build", "ability", "activate", "special"]:
+				var skill := action in ["activate", "special"]
+				if skill and (map_id != "river" or has_na != (action == "special")):
+					continue
 				if action == "upgrade" and has_na:
 					continue
-				if not has_na and action != "upgrade" and not (allow_short and action == "ability"):
+				if not skill and not has_na and action != "upgrade" and not (allow_short and action == "ability"):
 					continue
 				for form: String in FORMS[action]:
 					var ref := form.replace(" ", "")
@@ -131,8 +143,9 @@ func _match_order(text: String, map_id: String, allow_short: bool) -> Dictionary
 						best = score
 					var id: String = FORMS[action][form]
 					var target: String = slots[slot]
-					winners[[action, target, id]] = {
-						"action": action, "target": target,
+					var kind := "skill" if skill else action
+					winners[[kind, target, id]] = {
+						"action": kind, "target": target,
 						"tower_type": id if action == "build" else "",
 						"ability_name": id if action == "ability" else "",
 					}

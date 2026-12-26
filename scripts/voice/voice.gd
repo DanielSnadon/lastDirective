@@ -4,6 +4,7 @@ signal voice_status_changed(state: String, detail: String)
 signal transcript_changed(text: String)
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
+signal tower_skill_requested(slot_id: String, from_voice: bool)
 signal start_wave_requested()
 signal rally_called()
 signal last_directive_requested()
@@ -38,6 +39,8 @@ var _choice := OptionButton.new()
 var _warning := Label.new()
 var _preferred := ""
 var _next_check := 0
+var _session := 0
+var _menu := false
 var _allowed := false
 var _last_frames := 0
 var _stalled_seconds := 0.0
@@ -125,6 +128,28 @@ func _publish_initial() -> void:
 		_set_status("F3 микрофон · F2 текст", "disabled")
 
 
+func _on_menu_opened() -> void:
+	_menu = true
+	_phase = ""
+	_field.clear()
+	_field.release_focus()
+	_on_voice_mode_requested(false)
+
+
+func _on_voice_mode_requested(enabled: bool) -> void:
+	if not enabled:
+		_permission.hide()
+		_stop_voice()
+		_set_status("F3 микрофон · F2 текст", "disabled")
+		_panel.hide()
+		return
+	if _worker or _permission.visible:
+		return
+	_refresh_devices(AudioServer.get_input_device_list(), _preferred)
+	_permission.reset_size()
+	_permission.popup_centered()
+
+
 func _allow_microphone() -> void:
 	if _worker:
 		return
@@ -153,18 +178,20 @@ func _save_device() -> void:
 func _start_worker(source: AudioStream) -> void:
 	_set_status("Загрузка модели…", "loading")
 	_worker = LocalVosk.new()
-	_worker.started.connect(_start_capture.bind(source), CONNECT_DEFERRED)
-	_worker.failed.connect(_worker_failed, CONNECT_DEFERRED)
+	_worker.started.connect(_start_capture.bind(source, _session), CONNECT_DEFERRED)
+	_worker.failed.connect(_worker_failed.bind(_session), CONNECT_DEFERRED)
 	_worker.final.connect(_worker_result, CONNECT_DEFERRED)
 	if _worker.start(model_path, int(AudioServer.get_mix_rate())) != OK:
-		_worker_failed()
+		_worker_failed(_session)
 
 
 func _worker_result(text: String, epoch: int) -> void:
 	_on_final(1.0, text, epoch)
 
 
-func _worker_failed() -> void:
+func _worker_failed(session: int) -> void:
+	if session != _session:
+		return
 	_stop_voice()
 	_set_status("Ошибка Vosk · F3 повторить")
 
@@ -188,13 +215,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode == KEY_F3 and _mic:
 		get_viewport().set_input_as_handled()
-		_stop_voice()
-		_set_status("F3 микрофон · F2 текст", "disabled")
+		_on_voice_mode_requested(false)
 	elif event.keycode == KEY_F3 and not _worker and not _permission.visible:
 		get_viewport().set_input_as_handled()
-		_refresh_devices(AudioServer.get_input_device_list(), _preferred)
-		_permission.reset_size()
-		_permission.popup_centered()
+		_on_voice_mode_requested(true)
 	elif event.keycode == KEY_F2:
 		get_viewport().set_input_as_handled()
 		if _field.has_focus():
@@ -224,7 +248,9 @@ func _observe_capture(frames: int, delta: float) -> void:
 				_capture.clear_buffer()
 
 
-func _start_capture(source: AudioStream) -> void:
+func _start_capture(source: AudioStream, session: int) -> void:
+	if session != _session:
+		return
 	if not _worker or (source is AudioStreamMicrophone and not _allowed):
 		return
 	if source is AudioStreamMicrophone:
@@ -250,6 +276,7 @@ func _start_capture(source: AudioStream) -> void:
 
 
 func _on_map_changed(map_id: String) -> void:
+	_menu = false
 	_map = map_id
 	_on_battle_ended()
 
@@ -290,6 +317,8 @@ func submit_text(phrase: String) -> void:
 
 
 func _dispatch(raw: String, spoken: bool) -> void:
+	if _menu:
+		return
 	var phrase := _parser.normalize(raw)
 	if _phase == "last_directive":
 		if phrase in _parser.DIRECTIVES:
@@ -308,7 +337,10 @@ func _dispatch(raw: String, spoken: bool) -> void:
 				rally_called.emit()
 			return
 
-	var command := _parser.parse_normalized(phrase, _map, combat)
+	var command := _parser.resolve_order(phrase, _map, combat)
+	if command.action == "skill":
+		tower_skill_requested.emit(command.target, spoken)
+		return
 	if not spoken:
 		text_command_parsed.emit(command)
 		return
@@ -343,6 +375,7 @@ func _exit_tree() -> void:
 
 
 func _stop_voice() -> void:
+	_session += 1
 	_allowed = false
 	_generation += 1
 	_stalled = false
@@ -350,9 +383,6 @@ func _stop_voice() -> void:
 	_last_frames = 0
 	_level = 0.0
 	speech_activity.emit(0.0)
-	if _worker:
-		_worker.close()
-		_worker = null
 	_capture = null
 	if _mic:
 		_mic.stop()
@@ -361,3 +391,6 @@ func _stop_voice() -> void:
 		var index := AudioServer.get_bus_index(_bus)
 		if index > 0:
 			AudioServer.remove_bus(index)
+	if _worker:
+		_worker.close()
+		_worker = null

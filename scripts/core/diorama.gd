@@ -117,6 +117,16 @@ func project_ground(point: Vector2) -> Vector3:
 	var depth := sin(deg_to_rad(40)) if inclined else 1.0
 	return Vector3(point.x/100,0,3.6+(point.y-360)/(100*depth))
 
+# All barrels point along local +X. Cache the leading face in head space.
+func muzzle_point(head: Node3D) -> Vector3:
+	var tip := Vector3.ZERO
+	for mesh: MeshInstance3D in head.find_children("*","MeshInstance3D",true,false):
+		var bounds: AABB = (head.global_transform.affine_inverse() * mesh.global_transform) * mesh.get_aabb()
+		if bounds.end.x > tip.x:
+			tip = bounds.get_center()
+			tip.x = bounds.end.x
+	return tip
+
 func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 	var id := unit.get_instance_id()
 	if not figures.has(id):
@@ -139,6 +149,10 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		record.head = model.find_child("TurretHead",true,false)
 		if not record.head:
 			record.head = model.find_child("Head",true,false)
+		if turret and record.head and model.name != "Primitive":
+			record.tip = muzzle_point(record.head)
+		else:
+			record.tip = Vector3.ZERO
 		unit.modeled = true
 		unit.queue_redraw()
 	slot.position = project_ground(unit.position)
@@ -150,6 +164,10 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		slot.position.y = 0.33 * absf(cos(progress*PI*1.5)) * (1-progress) if effects_enabled else 0.0
 	if turret and record.head:
 		record.head.rotation.y = -angle
+		var gun := unit as Tower
+		gun.muzzle = Vector2.ZERO
+		if record.tip != Vector3.ZERO:
+			gun.muzzle = camera.unproject_position(record.head.to_global(record.tip)) - gun.position
 	elif not turret:
 		slot.rotation.y = -angle
 

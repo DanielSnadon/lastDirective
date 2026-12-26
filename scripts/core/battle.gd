@@ -95,7 +95,7 @@ func reset(id: String) -> void:
 	ended = false
 	paused = false
 	effect = 0
-	message = "Выберите позицию и постройте орудие"
+	message = "Выберите позицию и орудие"
 	map_changed.emit(id)
 	wave_briefing.emit(1)
 	queue_redraw()

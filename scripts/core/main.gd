@@ -280,20 +280,63 @@ func draw_landscape() -> void:
 	for y: int in range(0,720,40):
 		draw_line(Vector2(0,y),Vector2(1280,y),Color(INK,0.09))
 
+var soil: Array[PackedVector2Array] = []
+
+func prepare_soil(road: PackedVector2Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 418
+	for layer: int in 4:
+		var strokes := PackedVector2Array()
+		for i: int in road.size()-1:
+			var axis := road[i].direction_to(road[i+1])
+			var length := int(road[i].distance_to(road[i+1]))
+			for j: int in length:
+				var offset := rng.randf_range(-27,27)
+				var width := rng.randf_range(1,6)
+				if layer < 2:
+					offset = (30 if layer == 0 else 26) * (-1 if j%2 else 1)
+					offset += rng.randf_range(-2,2)
+					width = rng.randf_range(3,10)
+				var p := road[i]+axis*j+axis.orthogonal()*offset
+				if (absf(p.x-600)<27 and p.y>154 and p.y<566) and i != 1 and layer<2:
+					continue
+				if i == 1 and (p.y<207 or p.y>513) and layer<2:
+					continue
+				strokes.append(p)
+				strokes.append(p+axis*minf(width,length-j))
+		soil.append(strokes)
+
+func aiming() -> bool:
+	for key: String in ABILITIES:
+		if buttons[key].is_hovered() and not buttons[key].disabled:
+			return true
+	return false
+
 func draw_road() -> void:
 	var road := PackedVector2Array(ROUTES[map_id])
-	draw_polyline(road,Color("826247"),64)
-	draw_polyline(road,Color("d0ae7d"),54)
+	draw_polyline(road,Color("88623d"),64)
+	draw_polyline(road,Color("bd915b"),56)
+	draw_polyline(road,Color("c89f6d"),45)
+	if map_id == "river":
+		if soil.is_empty():
+			prepare_soil(road)
+		draw_multiline(soil[0],Color("86633fc0"),6)
+		draw_multiline(soil[1],Color("bd915bca"),6)
+		draw_multiline(soil[2],Color("71472832"),1.8)
+		draw_multiline(soil[3],Color("ffe7ac38"),1.4)
+	var guide := Color(INK,0.83 if aiming() else 0.26)
 	for i: int in road.size()-1:
-		draw_dashed_line(road[i],road[i+1],INK,2,14)
+		draw_dashed_line(road[i],road[i+1],guide,2,14)
 
 	if map_id == "river":
-		for y: int in [180,540]:
-			draw_circle(Vector2(600,y),27,Color("d0ae7d"))
-		draw_rect(Rect2(561,299,78,120),Color(INK,0.34))
+		for spread: int in 7:
+			draw_rect(Rect2(569,304,76,120).grow(spread),Color("101c18",0.10))
 		draw_rect(Rect2(562,295,76,120),Color("67442e"))
 		for i: int in 10:
 			draw_rect(Rect2(565,296+i*12,70,10),Color("d9a361") if i%2 else Color("c59258"))
+			for j: int in 4:
+				draw_line(Vector2(569+(i*7+j*19)%39,298+i*12+j*2),Vector2(611+(i*9+j*5)%17,298+i*12+j*2),Color("623b243b"),1)
+		draw_rect(Rect2(568,295,5,120),Color("361f1555"))
 		for x: int in [562,632]:
 			draw_rect(Rect2(x,295,6,120),Color("825531"))
 			for y: int in range(295,416,38):
@@ -314,8 +357,9 @@ func draw_board() -> void:
 		var p: Vector2 = SLOTS[map_id][slot]
 		var marker: Vector2 = marks[slot]
 		var color := Color("b34627") if selected == slot else INK
-		draw_arc(marker,13,0,TAU,32,color,3)
-		draw_circle(marker,4,color)
+		var target_color := Color(color,1.0 if aiming() else 0.46)
+		draw_arc(marker,13,0,TAU,32,target_color,2)
+		draw_circle(marker,4,target_color)
 		var hex := PackedVector2Array()
 		for i: int in 6:
 			hex.append(p+Vector2.RIGHT.rotated(i*PI/3)*36)

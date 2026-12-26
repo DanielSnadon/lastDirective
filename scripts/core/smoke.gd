@@ -42,6 +42,8 @@ func run() -> void:
 	game = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
 	game.set_physics_process(false)
+	check(game.in_menu and game.paused,"menu")
+	game.choose_mode(false)
 	check(game.map_id == "river" and game.diorama.primitives,"river / --primitives")
 	await process_frame
 	await process_frame
@@ -85,6 +87,7 @@ func run() -> void:
 	game.start_wave()
 	advance(130)
 	check(game.hp == 0 and game.money == 360,"breach and defeat")
+	check_skills()
 	for win: bool in [true,false]:
 		finale(win)
 	game.queue_free()
@@ -144,3 +147,42 @@ func finale(win: bool) -> void:
 		check(game.outcome == "Приказ не получен","12s timeout")
 	print("river ",phases," HP=",game.hp," credits=",game.money)
 	game.finale_phase_changed.disconnect(capture)
+
+func check_skills() -> void:
+	game.restart()
+	game.money = 5000
+	for i: int in 6:
+		click(i,game.Tower.DATA.keys()[i%5])
+		for rank: int in 3:
+			game.issue("upgrade","")
+	game.start_wave()
+	game.units[0].progress = 180
+	var first: Node = game.towers.bridge
+	game.activate_skill("bridge",false)
+	check(first.burst == 4 and first.recharge == 24 and game.towers.gate.recharge == 0,"independent bursts")
+	game.activate_skill("ford",false)
+	check(game.towers.ford.recharge == 0,"no air target")
+	for i: int in 6:
+		var drone := game.Enemy.new("D")
+		game.air.add_child(drone)
+		drone.progress = 620+i
+		game.units.append(drone)
+	game.activate_skill("ford",false)
+	check(game.units[1].hp == 90 and game.units[6].hp < 90,"five nearest")
+	var tank := game.Enemy.new("T")
+	game.ground.add_child(tank)
+	game.units.append(tank)
+	tank.progress = 500
+	game.activate_skill("mill",false)
+	var initial := tank.hp
+	game.towers.mill.advance_skill(0.8,game.units)
+	check(tank.hp == 650-3*(650-initial) and initial < 650,"mortar sequence")
+	tank.progress = 960
+	game.activate_skill("depot",false)
+	check(tank.marked == 6,"radar")
+	game.activate_skill("hill",false)
+	check(not is_instance_valid(tank),"piercing round")
+	game.finish(false)
+	check(first.recharge == 0 and first.burst == 0,"skill cleanup")
+	game.open_menu()
+	game.choose_mode(false)

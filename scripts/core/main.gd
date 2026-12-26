@@ -4,6 +4,9 @@ const INK := Color("233834")
 const PAPER := Color("e6d9b4")
 const GOLD := Color("ffd481")
 @export var effects_enabled := true
+var in_menu := true
+var with_voice := false
+var skill_icons := {}
 var voice_state := "absent"
 var voice_detail := ""
 var transcript := ""
@@ -44,10 +47,82 @@ func _ready() -> void:
 		button(key,"",1300,y,280,issue.bind("ability",key))
 		y += 46
 	button("directive","Огонь по своим координатам",435,414,410,request_directive)
+	button("voice","Играть с голосом",420,502,365,choose_mode.bind(true))
+	button("silent","Играть без голоса",815,502,365,choose_mode.bind(false))
+	for key: String in ["voice","silent"]:
+		var b: Button = buttons[key]
+		b.size.y = 68
+		b.add_theme_font_size_override("font_size",25)
+		for state: String in ["normal","hover","pressed"]:
+			var style := b.get_theme_stylebox(state) as StyleBoxFlat
+			style.set_border_width_all(2)
+			style.border_color = GOLD
+			style.set_corner_radius_all(8)
+	button("menu","Вернуться в меню",640,465,320,open_menu)
+	button("support","Поддержать  ·  Пробел",738,8,214,rally)
+	button("skill","Навык",1300,687,280,func() -> void: activate_skill(selected,false))
+	buttons.skill.add_theme_font_size_override("font_size",15)
+	button("retry","Повторить",12,8,142,choose_mode.bind(true))
+	button("offline","Без голоса",161,8,140,choose_mode.bind(false))
+	for key: String in Tower.SKILLS:
+		var path := "res://assets/ui/skills/%s.svg" % key
+		if ResourceLoader.exists(path):
+			skill_icons[key] = load(path)
+	buttons.skill.add_theme_constant_override("icon_max_width",32)
 	attach("Voice","res://scripts/voice/voice.gd")
 	attach("Radio","res://scripts/audio/radio.gd")
-	reset("river")
+	diorama.change_map("river")
+	open_menu()
+
+func open_menu() -> void:
+	if not in_menu and not ended:
+		battle_ended.emit()
+	clear_skills()
+	in_menu = true
+	paused = true
+	with_voice = false
+	if entry:
+		entry.release_focus()
+	voice_mode_requested.emit(false)
+	if has_node("Voice"):
+		get_node("Voice").set_process_input(false)
+	menu_opened.emit()
+	ground.hide()
+	air.hide()
+	for t: Tower in towers.values():
+		t.hide()
+	overlay.hide()
 	refresh()
+	queue_redraw()
+
+func choose_mode(enabled: bool) -> void:
+	var fresh := in_menu
+	in_menu = false
+	with_voice = enabled
+	if fresh:
+		map_id = ""
+		reset("river")
+		transcript = ""
+		ground.show()
+		air.show()
+		overlay.show()
+	if has_node("Voice"):
+		get_node("Voice").set_process_input(enabled)
+	voice_mode_requested.emit(enabled)
+	refresh()
+
+func draw_menu() -> void:
+	var frame := Rect2(0,-55,1600,800)
+	draw_rect(frame,INK)
+	if diorama.backdrop:
+		draw_texture_rect(diorama.backdrop,Rect2(0,-105,1600,900),false)
+	draw_rect(frame,Color("10271f66"))
+	draw_rect(Rect2(355,125,890,438),Color("102923ed"))
+	draw_rect(Rect2(367,137,866,414),Color("e9c57c99"),false,2)
+	note(355,209,"П Е Р Е П Р А В А    /    0 1",21,GOLD,890)
+	note(355,290,"Последняя директива",62,PAPER,890)
+	note(355,344,"Удержите штаб восемь волн и отдайте последний приказ",23,PAPER,890)
+	draw_line(Vector2(710,391),Vector2(890,391),GOLD,3)
 
 func attach(label: String, path: String) -> void:
 	var module := get_node_or_null(label)
@@ -61,6 +136,8 @@ func attach(label: String, path: String) -> void:
 		return
 	if label == "Voice":
 		setup_voice(module)
+		if module.has_signal("tower_skill_requested"):
+			module.connect("tower_skill_requested",activate_skill)
 	if module.has_signal("command_parsed"):
 		module.connect("command_parsed", command_received)
 	elif module.has_signal("command_received"):
@@ -76,7 +153,7 @@ func attach(label: String, path: String) -> void:
 		module.connect("last_directive_requested", request_directive)
 	if module.has_signal("speech_activity"):
 		module.connect("speech_activity",speech_activity)
-	for event: String in ["map_changed", "battle_ended", "command_executed", "finale_started",
+	for event: String in ["menu_opened","voice_mode_requested","tower_skill_ready","tower_skill_used","map_changed", "battle_ended", "command_executed", "finale_started",
 		"wave_briefing", "wave_started", "finale_phase_changed", "heat_changed", "urgent_changed", "finale_ended"]:
 		for prefix: String in ["_on_","on_",""]:
 			if module.has_method(prefix+event):
@@ -122,6 +199,8 @@ func setup_voice(module: Node) -> void:
 func voice_status(state: String, detail: String) -> void:
 	voice_state = state.to_lower()
 	voice_detail = detail
+	if with_voice and voice_state == "ready" and not wave.active:
+		message = "Скажите «Пулемёт на мост»"
 	if entry:
 		entry.tooltip_text = detail
 
@@ -143,6 +222,11 @@ func draw_voice() -> void:
 		"starting","loading": status = "Подключение…"
 		"permission","permission_required": status = "Запрос доступа"
 	draw_rect(Rect2(0,692,1280,53),Color("112622"))
+	if not with_voice:
+		note(18,725,"Управление мышью  ·  F2 для текста",18,PAPER)
+		if transcript:
+			note(400,725,transcript.left(34),17,GOLD,420)
+		return
 	note(18,725,status,18,GOLD)
 	for i: int in 12:
 		draw_rect(Rect2(222+i*8,708,5,21),Color("75dcad") if mic*12>i else Color("47645d"))
@@ -193,7 +277,23 @@ func issue(action: String, key: String) -> void:
 		"ability_name":key if action=="ability" else ""})
 
 func _input(event: InputEvent) -> void:
-	if phase != "last_directive" or not event is InputEventKey:
+	if in_menu or not event is InputEventKey:
+		return
+	if not with_voice and entry and event.keycode == KEY_F2 and event.pressed and not event.echo:
+		if entry.has_focus():
+			entry.release_focus()
+		else:
+			entry.grab_focus()
+		get_viewport().set_input_as_handled()
+		return
+	if event.keycode == KEY_SPACE and not with_voice and accepts_heat() and not paused:
+		if get_viewport().gui_get_focus_owner() is LineEdit:
+			return
+		get_viewport().set_input_as_handled()
+		if event.pressed and not event.echo:
+			rally()
+		return
+	if phase != "last_directive":
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:
@@ -214,6 +314,8 @@ func _physics_process(dt: float) -> void:
 	tick(dt)
 
 func _process(dt: float) -> void:
+	if in_menu:
+		return
 	if not paused:
 		pulse_angle = fmod(pulse_angle + dt * TAU * (0.5 + heat.value / 100), TAU)
 	position = rest_position
@@ -228,7 +330,29 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 func refresh() -> void:
+	for key: String in buttons:
+		if in_menu or key in ["silent","voice"] or key in Tower.DATA or key in ABILITIES or key in ["pause","restart","start","upgrade","mode"]:
+			buttons[key].visible = in_menu == (key in ["silent","voice"])
+	if entry:
+		entry.visible = not in_menu
+	if in_menu:
+		return
+	buttons.river.visible = false
+	buttons.port.visible = false
+	var failed := with_voice and voice_state in ["absent","disabled","denied","missing","error","refused","permission_denied"]
+	buttons.retry.visible = failed
+	buttons.offline.visible = failed
+	buttons.menu.visible = paused or ended
+	buttons.support.visible = not with_voice and accepts_heat() and not paused
 	var t: Tower = towers.get(selected)
+	buttons.skill.visible = t != null and t.profile.level >= 2
+	if buttons.skill.visible:
+		var data: Array = Tower.SKILLS[t.kind]
+		var status := "готов" if t.recharge <= 0 else "%d с" % ceili(t.recharge)
+		buttons.skill.text = "%s · %s" % [data[0],"ур. 3" if t.profile.level == 2 else status]
+		buttons.skill.tooltip_text = data[2]
+		buttons.skill.icon = skill_icons.get(t.kind)
+		buttons.skill.disabled = paused or ended or phase == "last_directive" or t.profile.level < 3
 	buttons.directive.visible = phase == "last_directive" and not paused
 	buttons.pause.text = "Продолжить" if paused else "Пауза"
 	buttons.start.disabled = ended or paused or wave.active
@@ -251,6 +375,9 @@ func load_background(id: String) -> void:
 	pulse_angle = 0
 
 func _draw() -> void:
+	if in_menu:
+		draw_menu()
+		return
 	if map_id.is_empty():
 		return
 	draw_rect(Rect2(0,-55,1600,800),INK)
@@ -363,6 +490,8 @@ func draw_board() -> void:
 	draw_rect(Rect2(1188,480,92,34),INK)
 	note(1200,505,"ШТАБ",20,GOLD)
 	var t: Tower = towers.get(selected)
+	if not buttons.retry.visible:
+		note(16,-20,"ПЕРЕПРАВА",20,GOLD)
 	if t:
 		draw_arc(t.position,t.radius,0,TAU,96,Color(INK,0.45),2)
 	for slot: String in marks:
@@ -401,12 +530,15 @@ func draw_board() -> void:
 		draw_circle(impact,blast,Color(1,0.45,0,effect))
 		draw_arc(impact,blast,0,TAU,72,Color("ae4328"),4)
 	draw_rect(Rect2(1280,0,320,720),INK)
-	note(310,-20,"ШТАБ  %d / 15      КРЕДИТЫ  %d      ВОЛНА  %d / 8" % [ceili(hp),money,wave.index],21,GOLD)
+	note(310 if buttons.retry.visible else 210,-20,"ШТАБ  %d / 15      КРЕДИТЫ  %d      ВОЛНА  %d / 8" % [ceili(hp),money,wave.index],21,GOLD)
 	note(1300,35,NAMES[selected],24,GOLD)
 	note(1300,61,"%s · ур. %d" % [NAMES[t.kind],t.profile.level] if t else "Свободная позиция",18,PAPER)
 	note(1300,437,"ПОДДЕРЖКА",17,GOLD)
-	note(1300,617,"Приказ",17,GOLD)
-	note(1290,645,message,15,PAPER,300)
+	if t and t.profile.level >= 2:
+		note(1290,668,Tower.SKILLS[t.kind][2],15,GOLD,300)
+	else:
+		note(1300,617,"Приказ",17,GOLD)
+	note(1290,615 if t and t.profile.level >= 2 else 645,message,15,PAPER,300)
 	if not wave.active and wave.index > 0 and not ended:
 		var warning: String = {2:"ДРОНЫ",4:"БРОНЯ",7:"Последняя закупка"}.get(wave.index,"Подготовка")
 		note(20,36,"%s   ·   %d с" % [warning,ceili(wave.preparation)],22)
@@ -420,7 +552,7 @@ func draw_board() -> void:
 		for n: int in [25,50,75]:
 			draw_rect(Rect2(310+n*2.4,8,3,12),GOLD if heat.value>=n else PAPER)
 			note(300+n*2.4,39,str(n),15,PAPER)
-		if phase == "last_stand":
+		if phase == "last_stand" and with_voice:
 			note(808,31,"Поддержите расчёты голосом · «Держись!»",18,GOLD)
 
 func banner(y: float, caption: String, color: Color) -> void:

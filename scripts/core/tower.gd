@@ -29,6 +29,26 @@ class Profile extends Resource:
 		level = rank
 		power = [1.0,1.35,1.8,2.4][rank]
 
+var integrity := 100
+var repair_wait := 0.0
+
+func capacity() -> int:
+	return 100 + 25 * profile.level
+
+func repair_price() -> int:
+	return ceili((capacity() - integrity) / 5.0)
+
+func refund() -> int:
+	return 0 if integrity == 0 else int(DATA[kind][0] * 0.5)
+
+func damage(amount: int) -> void:
+	integrity = maxi(0, integrity - amount)
+	if integrity == 0:
+		burst = 0
+		shells = 0
+		flash = 0
+	queue_redraw()
+
 var profile := Profile.new(0)
 var kind: String
 var state := State.IDLE
@@ -50,6 +70,7 @@ func price() -> int:
 
 func upgrade() -> void:
 	profile = Profile.new(profile.level + 1)
+	integrity += 25
 	accent = 0.22
 	queue_redraw()
 
@@ -98,7 +119,7 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 	state = State.ATTACK
 	var radar := 1.0
 	for ally: Node2D in towers:
-		if ally.kind == "radar_tower" and position.distance_to(ally.position) <= ally.radius:
+		if ally.integrity > 0 and ally.kind == "radar_tower" and position.distance_to(ally.position) <= ally.radius:
 			radar = maxf(radar, 1.2 + ally.profile.level * 0.1)
 	aim = target.position - position
 	flash = 0.09
@@ -113,6 +134,14 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 	state = State.COOLDOWN
 
 func _draw() -> void:
+	if integrity == 0:
+		draw_circle(Vector2.ZERO,25,Color("422e23"))
+		for sign_x: int in [-1,1]:
+			draw_line(Vector2(-11*sign_x,-11),Vector2(11*sign_x,11),Color("ff995e"),5)
+		return
+	if integrity < capacity():
+		draw_rect(Rect2(-24,22,48,6),Color("182a27"))
+		draw_rect(Rect2(-23,23,46.0*integrity/capacity(),4),Color("ffc468"))
 	var ink := Color("243937")
 	var gold := Color("ffc458")
 	if flash > 0:

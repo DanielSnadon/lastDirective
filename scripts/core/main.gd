@@ -40,6 +40,10 @@ func _ready() -> void:
 	for key: String in Tower.DATA:
 		button(key,"%s    ·    %d" % [NAMES[key],Tower.DATA[key][0]],1300,y,280,issue.bind("build",key))
 		y += 46
+	button("repair","Ремонт",1300,203,280,func() -> void: maintenance("repair",selected))
+	button("demolish","Снести",1300,252,280,func() -> void: maintenance("demolish",selected))
+	button("confirm","Подтвердить",1300,302,155,maintenance.bind("confirm",""))
+	button("cancel","Отмена",1462,302,118,maintenance.bind("cancel",""))
 	button("upgrade","",1300,366,280,issue.bind("upgrade",""))
 	button("mode","",1300,412,280,change_mode)
 	y = 504
@@ -75,6 +79,7 @@ func _ready() -> void:
 	open_menu()
 
 func open_menu() -> void:
+	cancel_sale()
 	if not in_menu and not ended:
 		battle_ended.emit()
 	clear_skills()
@@ -117,12 +122,13 @@ func draw_menu() -> void:
 	if diorama.backdrop:
 		draw_texture_rect(diorama.backdrop,Rect2(0,-105,1600,900),false)
 	draw_rect(frame,Color("10271f66"))
-	draw_rect(Rect2(355,125,890,438),Color("102923ed"))
+	draw_rect(Rect2(355,125,890,438),Color("102923f5"))
 	draw_rect(Rect2(367,137,866,414),Color("e9c57c99"),false,2)
 	note(355,209,"П Е Р Е П Р А В А    /    0 1",21,GOLD,890)
 	note(355,290,"Последняя директива",62,PAPER,890)
 	note(355,344,"Удержите штаб восемь волн и отдайте последний приказ",23,PAPER,890)
-	draw_line(Vector2(710,391),Vector2(890,391),GOLD,3)
+	draw_line(Vector2(680,391),Vector2(920,391),GOLD,2)
+	draw_circle(Vector2(800,391),7,GOLD)
 
 func attach(label: String, path: String) -> void:
 	var module := get_node_or_null(label)
@@ -136,6 +142,8 @@ func attach(label: String, path: String) -> void:
 		return
 	if label == "Voice":
 		setup_voice(module)
+		if module.has_signal("maintenance_requested"):
+			module.connect("maintenance_requested",maintenance)
 		if module.has_signal("tower_skill_requested"):
 			module.connect("tower_skill_requested",activate_skill)
 	if module.has_signal("command_parsed"):
@@ -252,7 +260,18 @@ func button(key: String, caption: String, x: int, y: int, width: int, action: Ca
 	b.add_theme_color_override("font_color",PAPER)
 	for style: String in ["normal","hover","pressed","disabled"]:
 		var box := StyleBoxFlat.new()
-		box.bg_color = Color("b86a15") if key == "start" else Color("385149") if style == "normal" else Color("826239")
+		box.set_corner_radius_all(6)
+		box.border_width_bottom = 3
+		box.border_color = Color("122d27")
+		box.bg_color = Color("395a50")
+		if key in ["start","skill","repair"]:
+			box.bg_color = Color("986021")
+		if key in ["demolish","confirm"]:
+			box.bg_color = Color("873f30")
+		if style == "hover":
+			box.bg_color = box.bg_color.lightened(0.13)
+		elif style == "pressed":
+			box.bg_color = box.bg_color.darkened(0.17)
 		if style == "disabled":
 			box.bg_color = INK
 		b.add_theme_stylebox_override(style,box)
@@ -262,6 +281,7 @@ func button(key: String, caption: String, x: int, y: int, width: int, action: Ca
 
 func toggle_pause() -> void:
 	if not ended:
+		cancel_sale()
 		paused = not paused
 
 func restart() -> void:
@@ -345,7 +365,22 @@ func refresh() -> void:
 	buttons.menu.visible = paused or ended
 	buttons.support.visible = not with_voice and accepts_heat() and not paused
 	var t: Tower = towers.get(selected)
-	buttons.skill.visible = t != null and t.profile.level >= 2
+	var locked := paused or ended or phase == "last_directive"
+	buttons.repair.visible = t != null
+	buttons.demolish.visible = t != null
+	buttons.confirm.visible = pending_sale != null
+	buttons.cancel.visible = pending_sale != null
+	if t:
+		var price := "%d кр." % t.repair_price() if wave.index < 8 else "бесплатно"
+		if t.repair_wait > 0.000001:
+			price = "%d с" % ceili(t.repair_wait)
+		buttons.repair.text = ("Восстановить" if t.integrity == 0 else "Ремонт") + " · " + price
+		buttons.repair.disabled = locked or t.integrity == t.capacity() or t.repair_wait > 0.000001
+		buttons.demolish.disabled = locked or wave.index == 8 or pending_sale != null
+		buttons.demolish.text = "Снос закрыт" if wave.index == 8 else "Снести · +%d кр." % t.refund()
+		if pending_sale:
+			buttons.demolish.text = "Снести %s? · %d с" % [NAMES[selected],ceili(sale_time)]
+	buttons.skill.visible = t != null and t.integrity > 0 and t.profile.level >= 2
 	if buttons.skill.visible:
 		var data: Array = Tower.SKILLS[t.kind]
 		var status := "готов" if t.recharge <= 0 else "%d с" % ceili(t.recharge)
@@ -358,8 +393,9 @@ func refresh() -> void:
 	buttons.start.disabled = ended or paused or wave.active
 	buttons.start.text = "Волна %d / 8" % wave.index if wave.active or ended else "Начать волну %d" % (wave.index+1)
 	for key: String in Tower.DATA:
+		buttons[key].visible = not t
 		buttons[key].disabled = paused or ended or wave.index == 8 or t != null
-	buttons.upgrade.disabled = wave.index == 8 or paused or ended or not t or t.profile.level == 3
+	buttons.upgrade.disabled = wave.index == 8 or paused or ended or not t or t.integrity == 0 or t.profile.level == 3
 	buttons.upgrade.text = "Усилить" if not t else ("Максимум" if t.profile.level == 3 else "Усилить    ·    %d" % t.price())
 	buttons.mode.disabled = phase == "last_directive" or paused or ended or not t or t.kind == "radar_tower"
 	buttons.mode.text = "Цель" if buttons.mode.disabled else "Цель · " + ["Первый","Сильнейший","Ближайший"][t.mode]
@@ -533,6 +569,11 @@ func draw_board() -> void:
 	note(310 if buttons.retry.visible else 210,-20,"ШТАБ  %d / 15      КРЕДИТЫ  %d      ВОЛНА  %d / 8" % [ceili(hp),money,wave.index],21,GOLD)
 	note(1300,35,NAMES[selected],24,GOLD)
 	note(1300,61,"%s · ур. %d" % [NAMES[t.kind],t.profile.level] if t else "Свободная позиция",18,PAPER)
+	if t:
+		note(1300,100,"РУИНА" if t.integrity == 0 else "ПРОЧНОСТЬ",16,GOLD)
+		note(1460,100,"%d / %d" % [t.integrity,t.capacity()],18,PAPER,120)
+		draw_rect(Rect2(1300,115,280,10),Color("142b25"))
+		draw_rect(Rect2(1300,115,280.0*t.integrity/t.capacity(),10),Color("84c69e") if t.integrity > t.capacity()/2 else GOLD)
 	note(1300,437,"ПОДДЕРЖКА",17,GOLD)
 	if t and t.profile.level >= 2:
 		note(1290,668,Tower.SKILLS[t.kind][2],15,GOLD,300)

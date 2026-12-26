@@ -58,7 +58,13 @@ var animation_time := 0.0
 var money := 300
 var paused := false
 var ended := false
-var selected := ""
+var pending_sale: Tower
+var sale_time := 0.0
+var selected := "":
+	set(value):
+		if value != selected:
+			cancel_sale()
+		selected = value
 var message := ""
 var mic := 0.0
 var effect := 0.0
@@ -66,6 +72,7 @@ var impact := Vector2.ZERO
 var blast := 0.0
 
 func reset(id: String) -> void:
+	cancel_sale()
 	if map_id != "" and not ended:
 		battle_ended.emit()
 	for node: Node in units + towers.values():
@@ -141,6 +148,7 @@ func overheat() -> float:
 func finish(won: bool) -> void:
 	if ended:
 		return
+	cancel_sale()
 	ended = true
 	clear_skills()
 	wave.active = false
@@ -159,6 +167,8 @@ func start_wave() -> void:
 	if map_id.is_empty() or ended or paused or wave.active or wave.index >= 8:
 		return
 	wave.start()
+	if wave.index == 8:
+		cancel_sale()
 	wave_started.emit(wave.index)
 	if wave.index == 8:
 		finale_started.emit()
@@ -200,6 +210,11 @@ func tick(dt: float) -> void:
 	if ended:
 		return
 	effect -= dt
+	if pending_sale:
+		sale_time -= dt
+		if sale_time <= 0.000001:
+			cancel_sale()
+			message = "Время подтверждения истекло"
 	if accepts_heat():
 		var previous := heat.value
 		heat.advance(dt)
@@ -213,6 +228,8 @@ func tick(dt: float) -> void:
 		for i: int in range(units.size()-1,-1,-1):
 			var e := units[i]
 			e.marked = maxf(0,e.marked-dt)
+			if not e.attacked and e.frozen <= 0:
+				attack_nearest(e)
 			e.move(dt)
 			if e.progress_ratio >= 1:
 				hp = maxf(0, hp - e.breach * heat.breach_factor())
@@ -235,6 +252,9 @@ func tick(dt: float) -> void:
 			start_wave()
 	var allies := towers.values()
 	for tower: Tower in allies:
+		tower.repair_wait = maxf(0,tower.repair_wait-dt)
+		if tower.integrity == 0:
+			continue
 		var speed := overheat() * heat.fire_rate()
 		if wave.active:
 			if tower.burst > 0:
@@ -302,6 +322,8 @@ func execute(c: Dictionary) -> String:
 		"upgrade":
 			if not tower:
 				return "нет башни"
+			if tower.integrity == 0:
+				return "сначала ремонт"
 			if tower.profile.level == 3:
 				return "максимум"
 			if money < tower.price():
@@ -344,6 +366,8 @@ func activate_skill(slot_id: String, from_voice: bool) -> void:
 		message = "Нужна активная волна"
 	elif not t:
 		message = "На позиции нет орудия"
+	elif t.integrity == 0:
+		message = "Сначала восстановите позицию"
 	elif t.profile.level < 3:
 		message = "Требуется уровень 3"
 	elif t.recharge > 0:
@@ -356,3 +380,64 @@ func activate_skill(slot_id: String, from_voice: bool) -> void:
 		message = "%s · %s" % [NAMES[slot_id],Tower.SKILLS[t.kind][0]]
 		tower_skill_used.emit(slot_id,t.kind)
 		settle()
+
+func attack_nearest(enemy: Enemy) -> void:
+	var nearest: Tower
+	var distance := 135.0
+	for t: Tower in towers.values():
+		var d := enemy.position.distance_to(t.position)
+		if t.integrity > 0 and d <= distance:
+			nearest = t
+			distance = d
+	if nearest:
+		enemy.attacked = true
+		nearest.damage({"I":2,"B":6,"T":12,"D":3}[enemy.kind])
+
+func cancel_sale() -> void:
+	pending_sale = null
+	sale_time = 0
+
+func maintenance(action: String, slot_id: String) -> void:
+	if paused or ended or phase == "last_directive" or map_id.is_empty():
+		return
+	if action in ["cancel","confirm"]:
+		if slot_id != "" or not pending_sale:
+			return
+		var target := pending_sale
+		cancel_sale()
+		if action == "cancel":
+			message = "Снос отменён"
+		elif wave.index < 8 and towers.get(selected) == target:
+			money += target.refund()
+			towers.erase(selected)
+			target.free()
+			message = "Позиция освобождена"
+		return
+	if not action in ["repair","demolish"] or not SLOTS[map_id].has(slot_id):
+		return
+	selected = slot_id
+	var t: Tower = towers.get(selected)
+	if not t:
+		message = "Позиция пуста"
+	elif action == "demolish":
+		if wave.index == 8:
+			message = "В финале снос закрыт"
+		elif not pending_sale:
+			pending_sale = t
+			sale_time = 5.0
+			message = "Подтвердите снос"
+	else:
+		cancel_sale()
+		var cost := 0 if wave.index == 8 else t.repair_price()
+		if t.integrity == t.capacity():
+			message = "Ремонт не требуется"
+		elif t.repair_wait > 0.000001:
+			message = "Ремонт ещё не готов"
+		elif money < cost:
+			message = "Не хватает кредитов"
+		else:
+			money -= cost
+			t.integrity = t.capacity()
+			t.repair_wait = 12.0 if wave.index == 8 else 0.0
+			t.queue_redraw()
+			message = "Позиция восстановлена"

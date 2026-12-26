@@ -10,6 +10,7 @@ var armor: int
 var speed: float
 var breach: int
 var reward: int
+var attacked := false
 var marked := 0.0
 var frozen := 0.0
 var air: bool

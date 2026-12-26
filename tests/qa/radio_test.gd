@@ -30,11 +30,13 @@ func _run() -> void:
 			seen[key] = suffix == "a"
 			radio._voice.stop()
 	radio._on_battle_ended()
+	radio._on_map_changed("river")
 	for i: int in [0, 1, 2, 15]:
 		radio._on_command_executed(orders[i])
 	assert(radio._pending == "aa_gun")
 	assert(radio._voice.stream.resource_path.ends_with("mg_nest_a.ogg"))
 	await radio._voice.finished
+	assert(not radio._squelch.playing)
 	assert(radio._voice.stream.resource_path.ends_with("aa_gun_a.ogg"))
 	radio._on_command_executed(orders[1])
 	radio._on_finale_started()
@@ -43,7 +45,16 @@ func _run() -> void:
 	radio._on_battle_ended()
 	assert(not radio._alarm.playing and not radio._voice.playing and radio._pending == "")
 	radio._on_command_executed(orders[1])
+	assert(not radio._voice.playing)
+	radio._on_map_changed("river")
+	radio._on_command_executed(orders[1])
 	assert(radio._voice.stream.resource_path.ends_with("mortar_a.ogg"))
+	await radio._voice.finished
+	assert(radio._squelch.playing)
+	radio._on_finale_phase_changed("last_directive")
+	assert(not radio._squelch.playing)
+	await radio._voice.finished
+	assert(not radio._squelch.playing)
 	radio._on_battle_ended()
 	radio.queue_free()
 	await create_timer(0.35).timeout

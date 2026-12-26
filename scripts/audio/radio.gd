@@ -11,6 +11,7 @@ var _urgent := false
 var _phase := ""
 var _ended := false
 var _ending: Tween
+var _squelch := AudioStreamPlayer.new()
 var _effects := AudioStreamPlayer.new()
 var _voice := AudioStreamPlayer.new()
 var _alarm := AudioStreamPlayer.new()
@@ -45,7 +46,11 @@ func _ready() -> void:
 			duck.ratio = 5.0
 			AudioServer.add_bus_effect(index, duck)
 	_voice.bus = &"Radio"
-	_voice.finished.connect(_play_pending)
+	_voice.finished.connect(_on_voice_finished)
+	_squelch.bus = &"SFX"
+	_squelch.volume_db = -19.0
+	_squelch.stream = preload("res://audio/dispatch/squelch.ogg")
+	add_child(_squelch)
 	add_child(_voice)
 	_alarm.bus = &"FinaleAlarm"
 	var loop := preload("res://audio/finale.ogg").duplicate() as AudioStreamOggVorbis
@@ -98,6 +103,7 @@ func _dispatch(cue: String, priority: Priority) -> void:
 
 
 func _speak(path: String, priority: Priority, clean: bool = false) -> void:
+	_squelch.stop()
 	_voice.stop()
 	_priority = priority
 	_voice.bus = &"Voice" if clean else &"Radio"
@@ -138,6 +144,13 @@ func _on_command_executed(command: Dictionary) -> void:
 			return
 	if not _voice.playing or _priority == Priority.BRIEFING:
 		_play_pending()
+
+
+func _on_voice_finished() -> void:
+	# Only a natural end closes the channel. Interruptions and queued replies stay quiet.
+	if not _ended and _pending.is_empty() and _voice.bus == &"Radio":
+		_squelch.play()
+	_play_pending()
 
 
 func _play_pending() -> void:
@@ -202,6 +215,7 @@ func _on_battle_ended() -> void:
 func _stop_all() -> void:
 	if _ending:
 		_ending.kill()
+	_squelch.stop()
 	_effects.stop()
 	_priority = Priority.IDLE
 	_phase = ""

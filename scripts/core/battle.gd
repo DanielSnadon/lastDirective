@@ -151,7 +151,7 @@ func finish(won: bool) -> void:
 	battle_ended.emit()
 
 func start_wave() -> void:
-	if ended or paused or wave.active:
+	if map_id.is_empty() or ended or paused or wave.active or wave.index >= 8:
 		return
 	wave.start()
 	wave_started.emit(wave.index)

@@ -67,6 +67,9 @@ func attach(label: String, path: String) -> void:
 		module.connect("command_received", command_received)
 	if module.has_signal("text_command_parsed"):
 		module.connect("text_command_parsed", _on_text_command_parsed)
+	if label == "Voice" and module.has_signal("start_wave_requested"):
+		if not module.is_connected("start_wave_requested", start_wave):
+			module.connect("start_wave_requested", start_wave)
 	if module.has_signal("rally_called"):
 		module.connect("rally_called", rally)
 	if module.has_signal("last_directive_requested"):
@@ -143,7 +146,8 @@ func draw_voice() -> void:
 	note(18,725,status,18,GOLD)
 	for i: int in 12:
 		draw_rect(Rect2(222+i*8,708,5,21),Color("75dcad") if mic*12>i else Color("47645d"))
-	var phrase := transcript if transcript else "Последняя фраза появится здесь"
+	var hint := "Скажите «Начать волну»" if not buttons.start.disabled and voice_state != "absent" else "Последняя фраза появится здесь"
+	var phrase := transcript if transcript else hint
 	note(340,725,phrase.left(40)+("…" if phrase.length()>40 else ""),17,PAPER,475)
 
 func _on_text_command_parsed(command: Dictionary) -> void:
@@ -218,7 +222,7 @@ func _process(dt: float) -> void:
 	else:
 		shake = Vector2.ZERO
 	diorama.effects_enabled = effects_enabled
-	diorama.update_figures(towers,units)
+	diorama.update_figures(towers,units,0.0 if paused or ended else dt)
 	refresh()
 	overlay.queue_redraw()
 	queue_redraw()

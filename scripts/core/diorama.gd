@@ -151,7 +151,8 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		slot.add_child(model)
 		record.key = key
 		record.model = model
-		record.head = model.find_child("TurretHead",true,false)
+		record.rotors = model.find_children("Rotor*", "Node3D", true, false)
+		record.head = model.find_child("TurretHead*",true,false)
 		if not record.head:
 			record.head = model.find_child("Head",true,false)
 		if turret and record.head and model.name != "Primitive":
@@ -176,8 +177,20 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 	elif not turret:
 		slot.rotation.y = -angle
 
-func update_figures(towers: Dictionary, units: Array[Enemy]) -> void:
+func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0) -> void:
 	for t: Tower in towers.values():
 		sync(t,"towers/%s_%d" % [t.kind,t.profile.level],t.aim.angle(),true)
 	for e: Enemy in units:
 		sync(e,"enemies/" + MODELS[e.kind],e.facing,false)
+		if dt <= 0 or e.frozen > 0 or e.kind == "I":
+			continue
+		var record: Dictionary = figures[e.get_instance_id()]
+		for rotor: Node3D in record.rotors:
+			rotor.rotate_y(dt * 30.0)
+		if record.head:
+			# Track the headquarters independently of the hull at path corners.
+			var head: Node3D = record.head
+			var direction: Vector3 = project_ground(Vector2(1280,540)) - record.slot.position
+			if direction.length_squared() > 0.001:
+				var yaw: float = -atan2(direction.z,direction.x) - record.slot.rotation.y
+				head.rotation.y = rotate_toward(head.rotation.y,yaw,dt*2.5)

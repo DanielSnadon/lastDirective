@@ -12,8 +12,16 @@ var failures := 0
 
 
 func _initialize() -> void:
-	create_timer(30).timeout.connect(func() -> void: quit(2))
+	create_timer(30).timeout.connect(finish.bind(2))
 	run.call_deferred()
+
+
+func finish(code: int) -> void:
+	if not is_instance_valid(game) or game.is_queued_for_deletion():
+		return
+	game.queue_free()
+	await create_timer(0.5).timeout
+	quit(code)
 
 
 func check(ok: bool, label: String) -> void:
@@ -34,7 +42,7 @@ func run() -> void:
 	var voice := game.get_node_or_null("Voice") as VoiceModule
 	check(voice != null, "Voice missing")
 	if voice == null:
-		quit(1)
+		await finish(1)
 		return
 
 	var initial := game.money
@@ -43,7 +51,7 @@ func run() -> void:
 	var tower: Node = game.towers.get("bridge")
 	check(tower != null and game.money == initial - cost, "build on bridge")
 	if tower == null:
-		quit(1)
+		await finish(1)
 		return
 	var original_id := tower.get_instance_id()
 	var paid := game.money
@@ -64,4 +72,4 @@ func run() -> void:
 	voice.submit_text(CONFIRM)
 	check(game.towers.get("bridge") == rebuilt and game.money == balance - cost, "stale confirmation")
 	print("Maintenance failures: ", failures)
-	quit(int(failures > 0))
+	await finish(int(failures > 0))

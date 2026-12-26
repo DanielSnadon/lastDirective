@@ -17,6 +17,7 @@ func _at(second: int, label: String) -> void:
 
 func _run() -> void:
 	root.add_child(_radio)
+	_radio.music_db = -60.0
 	_radio._on_map_changed("river")
 	_start = Time.get_ticks_msec()
 	print("Audio driver: ", AudioServer.get_driver_name())

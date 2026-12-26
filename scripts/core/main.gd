@@ -113,7 +113,7 @@ func setup_voice(module: Node) -> void:
 		entry.custom_minimum_size = Vector2.ZERO
 		entry.position = Vector2(835,698)
 		entry.size = Vector2(427,39)
-		entry.placeholder_text = "Текстовый приказ  ·  Enter"
+		entry.placeholder_text = "F2 · Текстовый приказ  ·  Enter"
 		entry.text_submitted.connect(func(value: String) -> void: transcript = value)
 
 func voice_status(state: String, detail: String) -> void:
@@ -125,6 +125,14 @@ func voice_status(state: String, detail: String) -> void:
 func draw_voice() -> void:
 	var status := "Голос недоступен"
 	match voice_state:
+		"disabled": status = "F3 · Микрофон"
+		"missing": status = "Нет Vosk или модели"
+		"error":
+			status = voice_detail.get_slice(" · ",0)
+			if status.is_empty():
+				status = "Ошибка микрофона"
+			elif status.length() > 19:
+				status = "Нет аудиоданных" if status.begins_with("Нет аудиоданных") else "Ошибка микрофона"
 		"absent": status = "Нет модуля Voice"
 		"denied","permission_denied","refused": status = "Доступ запрещён"
 		"ready","listening","idle","silent","active","speaking":

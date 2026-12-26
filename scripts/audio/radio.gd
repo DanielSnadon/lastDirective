@@ -13,6 +13,17 @@ var _ended := false
 var _ending: Tween
 var _squelch := AudioStreamPlayer.new()
 var _effects := AudioStreamPlayer.new()
+@export_range(-60.0, 0.0) var music_db: float = -14.0:
+	set(value):
+		music_db = value
+		_mix_score()
+
+var _hq := AudioStreamPlayer.new()
+var _battle := AudioStreamPlayer.new()
+var _fade: Tween
+var _blend := 0.0
+var _boost := 0.0
+var _attenuation := 0.0
 var _voice := AudioStreamPlayer.new()
 var _alarm := AudioStreamPlayer.new()
 var _pending := ""
@@ -59,15 +70,54 @@ func _ready() -> void:
 	add_child(_alarm)
 	_effects.bus = &"SFX"
 	add_child(_effects)
+	_prepare_layer(_hq, preload("res://audio/score/hq.ogg"))
+	_prepare_layer(_battle, preload("res://audio/score/battle.ogg"))
+
+
+func _prepare_layer(player: AudioStreamPlayer, source: AudioStreamOggVorbis) -> void:
+	var loop := source.duplicate() as AudioStreamOggVorbis
+	loop.loop = true
+	player.bus = &"Music"
+	player.stream = loop
+	add_child(player)
+
+
+func _mix_score() -> void:
+	if not is_node_ready():
+		return
+	var gain := 0.0 if music_db <= -60.0 else db_to_linear(music_db + _attenuation + _boost)
+	_hq.volume_db = linear_to_db(maxf(0.00001, gain * cos(_blend * PI / 2.0)))
+	_battle.volume_db = linear_to_db(maxf(0.00001, gain * sin(_blend * PI / 2.0)))
+
+
+func _crossfade(target: float, boost: float = 0.0) -> void:
+	if _ended or _map_id != "river":
+		return
+	if _fade:
+		_fade.kill()
+	_fade = create_tween().set_ignore_time_scale(true)
+	_fade.tween_method(_set_mix.bind(_blend, target, _boost, boost), 0.0, 1.0, 1.5)
+
+
+func _set_mix(t: float, start: float, target: float, initial_db: float, end_db: float) -> void:
+	_blend = lerpf(start, target, t)
+	_boost = lerpf(initial_db, end_db, t)
+	_mix_score()
+
 
 
 func _on_map_changed(map_id: String) -> void:
 	_stop_all()
 	_map_id = map_id
 	_ended = false
+	if map_id == "river":
+		_mix_score()
+		_hq.play()
+		_battle.play()
 
 
 func _on_wave_briefing(index: int) -> void:
+	_crossfade(0.0)
 	if _ended or _priority != Priority.IDLE or index < 1 or index > 8:
 		return
 	if index == 1 and _map_id not in ["river", "port"]:
@@ -76,6 +126,7 @@ func _on_wave_briefing(index: int) -> void:
 
 
 func _on_wave_started(_index: int) -> void:
+	_crossfade(1.0)
 	if _priority == Priority.BRIEFING:
 		_voice.stop()
 		_play_pending()
@@ -184,12 +235,15 @@ func _duck_alarm(active: bool) -> void:
 
 
 func _set_alarm_gain(db: float) -> void:
+	_attenuation = db
+	_mix_score()
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"FinaleAlarm"), db)
 
 
 func _on_finale_started() -> void:
 	if _ended or _alarm.playing:
 		return
+	_crossfade(1.0, 3.0)
 	_alarm.volume_db = -36.0
 	_alarm.play()
 	_rise = create_tween()
@@ -213,6 +267,12 @@ func _on_battle_ended() -> void:
 
 
 func _stop_all() -> void:
+	if _fade:
+		_fade.kill()
+	_hq.stop()
+	_battle.stop()
+	_blend = 0.0
+	_boost = 0.0
 	if _ending:
 		_ending.kill()
 	_squelch.stop()

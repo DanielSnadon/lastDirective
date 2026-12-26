@@ -1,0 +1,16 @@
+{"action":"build","target":"bridge","tower_type":"mg_nest","ability_name":""}
+{"action":"build","target":"mill","tower_type":"mortar","ability_name":""}
+{"action":"build","target":"ford","tower_type":"aa_gun","ability_name":""}
+{"action":"build","target":"hill","tower_type":"at_gun","ability_name":""}
+{"action":"build","target":"depot","tower_type":"radar_tower","ability_name":""}
+{"action":"upgrade","target":"gate","tower_type":"","ability_name":""}
+{"action":"ability","target":"pier","tower_type":"","ability_name":"airstrike"}
+{"action":"ability","target":"hangar","tower_type":"","ability_name":"artillery"}
+{"action":"ability","target":"beacon","tower_type":"","ability_name":"emp_flare"}
+{"action":"upgrade","target":"crane","tower_type":"","ability_name":""}
+{"action":"build","target":"dock","tower_type":"mg_nest","ability_name":""}
+{"action":"build","target":"fort","tower_type":"at_gun","ability_name":""}
+{"action":"upgrade","target":"bridge","tower_type":"","ability_name":""}
+{"action":"ability","target":"ford","tower_type":"","ability_name":"artillery"}
+{"action":"ability","target":"gate","tower_type":"","ability_name":"emp_flare"}
+{"action":"none","target":"","tower_type":"","ability_name":""}

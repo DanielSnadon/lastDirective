@@ -23,6 +23,8 @@ var mode := Mode.FIRST
 var cooldown := 0.0
 var radius: float
 var aim := Vector2.UP * 30
+var modeled := false
+var accent := 0.22
 var flash := 0.0
 
 func _init(id: String) -> void:
@@ -34,6 +36,7 @@ func price() -> int:
 
 func upgrade() -> void:
 	profile = Profile.new(profile.level + 1)
+	accent = 0.22
 	queue_redraw()
 
 func priority(e: Enemy) -> int:
@@ -50,18 +53,22 @@ func better(e: Enemy, old: Enemy) -> bool:
 		return position.distance_squared_to(e.position) < position.distance_squared_to(old.position)
 	return e.progress > old.progress
 
-func tick(dt: float, units: Array[Enemy], towers: Array, heat: float) -> void:
+func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
+	if accent > 0:
+		accent -= dt
+		queue_redraw()
 	if kind == "radar_tower":
 		return
 	if flash > 0:
 		flash -= dt
 		queue_redraw()
 	if state == State.COOLDOWN:
-		cooldown -= dt
+		cooldown -= dt * rate
 		if cooldown > 0.000001:
 			return
 		state = State.IDLE
 	if units.is_empty():
+		cooldown = 0.0
 		return
 	state = State.ACQUIRE_TARGET
 	var target: Enemy
@@ -71,6 +78,7 @@ func tick(dt: float, units: Array[Enemy], towers: Array, heat: float) -> void:
 		if position.distance_to(e.position) <= radius and better(e, target):
 			target = e
 	if not target:
+		cooldown = 0.0
 		state = State.IDLE
 		return
 	state = State.ATTACK
@@ -86,8 +94,8 @@ func tick(dt: float, units: Array[Enemy], towers: Array, heat: float) -> void:
 			continue
 		var factor := 0.5 if kind == "aa_gun" and not e.air else 1.0
 		var armor := 0 if kind == "at_gun" else e.armor
-		e.hp -= maxi(1, roundi(DATA[kind][1] * factor * profile.power * radar * heat - armor))
-	cooldown = DATA[kind][2]
+		e.hp -= maxi(1, roundi(DATA[kind][1] * factor * profile.power * radar - armor))
+	cooldown += DATA[kind][2]
 	state = State.COOLDOWN
 
 func _draw() -> void:
@@ -97,8 +105,12 @@ func _draw() -> void:
 		draw_line(Vector2.ZERO, aim, gold, 3)
 		if kind == "mortar":
 			draw_arc(aim,90,0,TAU,48,gold,3)
-	draw_circle(Vector2.ZERO,21,ink)
+	if accent > 0:
+		draw_arc(Vector2.ZERO,32-accent*28,0,TAU,32,Color.WHITE,3)
 	var axis := aim.normalized()
+	if modeled:
+		return
+	draw_circle(Vector2.ZERO,21,ink)
 	if kind == "radar_tower":
 		for r: int in [7,13,19]:
 			draw_arc(Vector2(0,8),r,PI,TAU,20,gold,2)

@@ -5,6 +5,7 @@ signal transcript_changed(text: String)
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
 signal tower_skill_requested(slot_id: String, from_voice: bool)
+signal maintenance_requested(action: String, slot_id: String)
 signal start_wave_requested()
 signal rally_called()
 signal last_directive_requested()
@@ -323,6 +324,11 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	if _phase == "last_directive":
 		if phrase in _parser.DIRECTIVES:
 			last_directive_requested.emit()
+		return
+
+	var request := _parser.maintenance(phrase, _map)
+	if not request.is_empty():
+		maintenance_requested.emit(request.action, request.slot_id)
 		return
 
 	if phrase.replace(" ", "") in _parser.WAVE_START:

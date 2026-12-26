@@ -12,6 +12,7 @@ var _phase := ""
 var _ended := false
 var _ending: Tween
 var _squelch := AudioStreamPlayer.new()
+var _skill := AudioStreamPlayer.new()
 var _effects := AudioStreamPlayer.new()
 @export_range(-60.0, 0.0) var music_db: float = -14.0:
 	set(value):
@@ -70,6 +71,8 @@ func _ready() -> void:
 	add_child(_alarm)
 	_effects.bus = &"SFX"
 	add_child(_effects)
+	_skill.bus = &"SFX"
+	add_child(_skill)
 	_prepare_layer(_hq, preload("res://audio/score/hq.ogg"))
 	_prepare_layer(_battle, preload("res://audio/score/battle.ogg"))
 
@@ -105,9 +108,31 @@ func _set_mix(t: float, start: float, target: float, initial_db: float, end_db: 
 	_mix_score()
 
 
+func _on_menu_opened() -> void:
+	if _ended and _hq.playing:
+		return
+	_stop_all()
+	_ended = true
+	_hq.process_mode = Node.PROCESS_MODE_ALWAYS
+	_mix_score()
+	_hq.play()
+
+
+func _on_tower_skill_ready(slot_id: String) -> void:
+	if not _ended and not slot_id.is_empty():
+		_skill.stream = preload("res://audio/dispatch/skill_ready.wav")
+		_skill.play()
+
+
+func _on_tower_skill_used(slot_id: String, _tower_type: String) -> void:
+	if not _ended and not slot_id.is_empty():
+		_skill.stream = preload("res://audio/dispatch/skill_used.wav")
+		_skill.play()
+
 
 func _on_map_changed(map_id: String) -> void:
 	_stop_all()
+	_hq.process_mode = Node.PROCESS_MODE_INHERIT
 	_map_id = map_id
 	_ended = false
 	if map_id == "river":
@@ -279,6 +304,7 @@ func _stop_all() -> void:
 	if _ending:
 		_ending.kill()
 	_squelch.stop()
+	_skill.stop()
 	_effects.stop()
 	_priority = Priority.IDLE
 	_phase = ""

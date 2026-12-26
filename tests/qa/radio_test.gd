@@ -59,6 +59,18 @@ func _run() -> void:
 	await radio._voice.finished
 	assert(not radio._squelch.playing)
 	radio._on_battle_ended()
+	radio._on_menu_opened()
+	radio._on_menu_opened()
+	assert(radio._hq.playing and not radio._battle.playing and not radio._effects.playing)
+	radio._on_tower_skill_ready("bridge")
+	assert(not radio._skill.playing)
+	radio._on_map_changed("river")
+	radio._on_tower_skill_ready("bridge")
+	assert(radio._skill.playing and radio._skill.stream.resource_path.ends_with("skill_ready.wav"))
+	radio._on_tower_skill_used("bridge", "mg_nest")
+	assert(radio._skill.playing and radio._skill.stream.resource_path.ends_with("skill_used.wav"))
+	radio._on_menu_opened()
+	assert(not radio._skill.playing and not radio._battle.playing)
 	radio.queue_free()
 	await create_timer(0.35).timeout
 	print("PASS radio")

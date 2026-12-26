@@ -2,6 +2,8 @@ extends Node
 
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
+signal rally_called()
+signal last_directive_requested()
 signal speech_activity(level: float)
 
 # Both names refer to the same event.
@@ -14,6 +16,8 @@ var command_received: Signal:
 
 var _parser := preload("parser.gd").new()
 var _map := ""
+var _phase := ""
+var _field: LineEdit
 var _generation := 0
 var _level := 0.0
 var _bus := ""
@@ -41,12 +45,12 @@ func _ready() -> void:
 		_mouse_hint.text = "Текстовые приказы не подключены. Управляйте мышью."
 		panel.add_child(_mouse_hint)
 		_update_mouse_hint.call_deferred()
-		var field := LineEdit.new()
-		field.placeholder_text = "Приказ + Enter"
-		field.custom_minimum_size.x = 420
-		panel.add_child(field)
-		field.text_submitted.connect(submit_text)
-		field.text_submitted.connect(func(_text: String) -> void: field.clear())
+		_field = LineEdit.new()
+		_field.placeholder_text = "Приказ + Enter"
+		_field.custom_minimum_size.x = 420
+		panel.add_child(_field)
+		_field.text_submitted.connect(submit_text)
+		_field.text_submitted.connect(func(_text: String) -> void: _field.clear())
 
 
 func _update_mouse_hint() -> void:
@@ -84,6 +88,26 @@ func _start_microphone() -> String:
 func _on_map_changed(map_id: String) -> void:
 	_map = map_id
 	_update_mouse_hint()
+	_on_battle_ended()
+
+
+func _on_battle_ended() -> void:
+	_phase = ""
+	_clear_input()
+
+
+func _on_finale_phase_changed(phase: String) -> void:
+	if _phase == phase:
+		return
+	var reset_input := phase == "last_directive" or _phase == "last_directive"
+	_phase = phase
+	if reset_input:
+		_clear_input()
+
+
+func _clear_input() -> void:
+	if _field:
+		_field.clear()
 	_generation += 1
 	_level = 0.0
 	speech_activity.emit(0.0)
@@ -109,16 +133,37 @@ func _reset_recognizer() -> void:
 func _on_final(_confidence: float, phrase: String, generation: int) -> void:
 	if generation != _generation:
 		return
-	var command := _parser.parse(phrase, _map)
-	if command.action != "none":
-		_level = minf(1.0, _level + 0.65)
-		speech_activity.emit(_level)
-	command_parsed.emit(command)
+	_dispatch(phrase, true)
 
 
 func submit_text(phrase: String) -> void:
 	_update_mouse_hint()
-	text_command_parsed.emit(_parser.parse(phrase, _map))
+	_dispatch(phrase, false)
+
+
+func _dispatch(raw: String, spoken: bool) -> void:
+	var phrase := _parser.normalize(raw)
+	if _phase == "last_directive":
+		if phrase in _parser.DIRECTIVES:
+			last_directive_requested.emit()
+		return
+
+	var combat := _phase in ["buildup", "last_stand"]
+	if combat and spoken:
+		var count := _parser.rally_count(phrase)
+		if count > 0:
+			for i: int in range(count):
+				rally_called.emit()
+			return
+
+	var command := _parser.parse_normalized(phrase, _map, combat)
+	if not spoken:
+		text_command_parsed.emit(command)
+		return
+	if command.action != "none":
+		_level = minf(1.0, _level + 0.65)
+		speech_activity.emit(_level)
+	command_parsed.emit(command)
 
 
 func _process(delta: float) -> void:

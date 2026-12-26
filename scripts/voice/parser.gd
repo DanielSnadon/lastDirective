@@ -38,10 +38,43 @@ const FORMS := {
 var _separator := RegEx.create_from_string("[\\p{P}\\p{Z}\\s]+")
 
 
-func parse(raw: String, map_id: String) -> Dictionary:
+const DIRECTIVES := ["огонь по своим координатам", "вызываю огонь на себя"]
+
+
+func normalize(raw: String) -> String:
+	return _separator.sub(raw.to_lower().replace("ё", "е"), " ", true).strip_edges()
+
+
+func rally_count(phrase: String) -> int:
+	# Validate the entire transcript before publishing any impulses.
+	var words := phrase.split(" ")
+	var index := 0
+	var count := 0
+	while index < words.size():
+		match words[index]:
+			"огонь", "держись", "держать":
+				index += 1
+			"не":
+				if index + 1 >= words.size() or words[index + 1] != "сдаваться":
+					return 0
+				index += 2
+			_:
+				return 0
+		count += 1
+	return count
+
+
+func parse(raw: String, map_id: String, allow_short: bool = false) -> Dictionary:
+	return parse_normalized(normalize(raw), map_id, allow_short)
+
+
+func parse_normalized(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
 	var empty := {"action": "none", "target": "", "tower_type": "", "ability_name": ""}
 	if map_id in ["river", "port"]:
-		var phrase := _separator.sub(raw.to_lower().replace("ё", "е"), " ", true).strip_edges()
+		if allow_short:
+			var pair := phrase.split(" ")
+			if pair.size() == 2 and FORMS.ability.has(pair[0]):
+				phrase = pair[0] + " на " + pair[1]
 		var parts := phrase.split(" на ")
 		var actions: Array = ["build", "ability"]
 		if parts.size() == 1:

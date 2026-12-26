@@ -51,5 +51,6 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2(-r,-13,2*r,26), ink)
 		draw_string(ThemeDB.fallback_font, Vector2(-6,6), kind, HORIZONTAL_ALIGNMENT_CENTER,12,16,Color.WHITE)
-	draw_rect(Rect2(-15,-23,30,4), Color.BLACK)
-	draw_rect(Rect2(-15,-23,30.0*hp/DATA[kind][0],4), Color("eab246"))
+
+func health_fraction() -> float:
+	return float(hp) / DATA[kind][0]

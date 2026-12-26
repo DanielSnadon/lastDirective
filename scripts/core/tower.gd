@@ -25,6 +25,7 @@ var radius: float
 var aim := Vector2.UP * 30
 var modeled := false
 var accent := 0.22
+var muzzle := Vector2.ZERO
 var flash := 0.0
 
 func _init(id: String) -> void:
@@ -102,7 +103,9 @@ func _draw() -> void:
 	var ink := Color("243937")
 	var gold := Color("ffc458")
 	if flash > 0:
-		draw_line(Vector2.ZERO, aim, gold, 3)
+		var origin := muzzle if muzzle != Vector2.ZERO else aim.normalized()*minf(aim.length(),32)
+		draw_line(origin, aim, gold, 2)
+		draw_circle(origin,flash*95,Color("fff1a7"))
 		if kind == "mortar":
 			draw_arc(aim,90,0,TAU,48,gold,3)
 	if accent > 0:

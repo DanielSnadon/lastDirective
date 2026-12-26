@@ -43,19 +43,24 @@ func attach(label: String, path: String) -> void:
 			add_child(module)
 	if not module:
 		return
-	for event: String in ["command_parsed","command_received"]:
-		if module.has_signal(event):
-			module.connect(event,command_received)
-			break
+	if module.has_signal("command_parsed"):
+		module.connect("command_parsed", command_received)
+	elif module.has_signal("command_received"):
+		module.connect("command_received", command_received)
+	if module.has_signal("text_command_parsed"):
+		module.connect("text_command_parsed", _on_text_command_parsed)
 	if module.has_signal("speech_activity"):
 		module.connect("speech_activity",speech_activity)
-	for event: String in ["map_changed","battle_ended","command_executed"]:
+	for event: String in ["map_changed", "battle_ended", "command_executed", "finale_started"]:
 		for prefix: String in ["_on_","on_",""]:
 			if module.has_method(prefix+event):
 				var handler := Callable(module,prefix+event)
 				if not is_connected(event,handler):
 					connect(event,handler)
 				break
+
+func _on_text_command_parsed(command: Dictionary) -> void:
+	order(command, false)
 
 func resize() -> void:
 	var space := get_viewport_rect().size

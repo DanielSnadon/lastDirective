@@ -3,12 +3,22 @@ extends "battle.gd"
 const INK := Color("233834")
 const PAPER := Color("e6d9b4")
 const GOLD := Color("ffd481")
+@export var effects_enabled := true
+var overlay := Node2D.new()
+var diorama := preload("diorama.gd").new()
+var rest_position := Vector2.ZERO
+var pulse_angle := 0.0
 var buttons := {}
 var hud := Control.new()
 
 func _ready() -> void:
+	add_child(diorama)
 	add_child(ground)
 	add_child(air)
+	add_child(overlay)
+	overlay.z_index = 4
+	overlay.draw.connect(draw_overlay)
+	map_changed.connect(load_background)
 	add_child(hud)
 	hud.z_index = 5
 	get_viewport().size_changed.connect(resize)
@@ -28,6 +38,7 @@ func _ready() -> void:
 	for key: String in ABILITIES:
 		button(key,"",1300,y,280,issue.bind("ability",key))
 		y += 46
+	button("directive","Огонь по своим координатам",435,414,410,request_directive)
 	attach("Voice","res://scripts/voice/voice.gd")
 	attach("Radio","res://scripts/audio/radio.gd")
 	reset("river")
@@ -49,9 +60,14 @@ func attach(label: String, path: String) -> void:
 		module.connect("command_received", command_received)
 	if module.has_signal("text_command_parsed"):
 		module.connect("text_command_parsed", _on_text_command_parsed)
+	if module.has_signal("rally_called"):
+		module.connect("rally_called", rally)
+	if module.has_signal("last_directive_requested"):
+		module.connect("last_directive_requested", request_directive)
 	if module.has_signal("speech_activity"):
 		module.connect("speech_activity",speech_activity)
-	for event: String in ["map_changed", "battle_ended", "command_executed", "finale_started"]:
+	for event: String in ["map_changed", "battle_ended", "command_executed", "finale_started",
+		"wave_briefing", "wave_started", "finale_phase_changed", "heat_changed", "urgent_changed", "finale_ended"]:
 		for prefix: String in ["_on_","on_",""]:
 			if module.has_method(prefix+event):
 				var handler := Callable(module,prefix+event)
@@ -65,7 +81,8 @@ func _on_text_command_parsed(command: Dictionary) -> void:
 func resize() -> void:
 	var space := get_viewport_rect().size
 	scale = Vector2.ONE * minf(space.x/1600,space.y/800)
-	position = (space - Vector2(1600,800)*scale)/2 + Vector2(0,55)*scale
+	rest_position = (space - Vector2(1600,800)*scale)/2 + Vector2(0,55)*scale
+	position = rest_position
 
 func button(key: String, caption: String, x: int, y: int, width: int, action: Callable) -> void:
 	var b := Button.new()
@@ -100,8 +117,18 @@ func issue(action: String, key: String) -> void:
 	order({"action":action,"target":selected,"tower_type":key if action=="build" else "",
 		"ability_name":key if action=="ability" else ""})
 
+func _input(event: InputEvent) -> void:
+	if phase != "last_directive" or not event is InputEventKey:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
+	if event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		get_viewport().set_input_as_handled()
+		request_directive()
+
 func _unhandled_input(event: InputEvent) -> void:
-	if paused or ended or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+	if paused or ended or phase == "last_directive" or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	for slot: String in SLOTS[map_id]:
 		if to_local(event.position).distance_to(SLOTS[map_id][slot]) <= 49:
@@ -111,32 +138,51 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(dt: float) -> void:
 	tick(dt)
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if not paused:
+		pulse_angle = fmod(pulse_angle + dt * TAU * (0.5 + heat.value / 100), TAU)
+	position = rest_position
+	if effects_enabled and strike in ["airstrike", "artillery"] and effect > 0.33 and not ended:
+		position += Vector2.from_angle(effect * 190) * 3 * scale
+	diorama.update_figures(towers,units)
 	refresh()
+	overlay.queue_redraw()
 	queue_redraw()
 
 func refresh() -> void:
 	var t: Tower = towers.get(selected)
+	buttons.directive.visible = phase == "last_directive" and not paused
 	buttons.pause.text = "Продолжить" if paused else "Пауза"
 	buttons.start.disabled = ended or paused or wave.active
 	buttons.start.text = "Волна %d / 8" % wave.index if wave.active or ended else "Начать волну %d" % (wave.index+1)
 	for key: String in Tower.DATA:
-		buttons[key].disabled = paused or ended or t != null
-	buttons.upgrade.disabled = paused or ended or not t or t.profile.level == 3
+		buttons[key].disabled = paused or ended or wave.index == 8 or t != null
+	buttons.upgrade.disabled = wave.index == 8 or paused or ended or not t or t.profile.level == 3
 	buttons.upgrade.text = "Усилить" if not t else ("Максимум" if t.profile.level == 3 else "Усилить    ·    %d" % t.price())
-	buttons.mode.disabled = paused or ended or not t or t.kind == "radar_tower"
+	buttons.mode.disabled = phase == "last_directive" or paused or ended or not t or t.kind == "radar_tower"
 	buttons.mode.text = "Цель" if buttons.mode.disabled else "Цель · " + ["Первый","Сильнейший","Ближайший"][t.mode]
 	for key: String in timers:
-		buttons[key].disabled = paused or ended or timers[key] > 0.000001
+		buttons[key].disabled = phase == "last_directive" or paused or ended or timers[key] > 0.000001
 		buttons[key].text = NAMES[key] + ("    ·    %d с" % ceili(timers[key]) if timers[key] > 0.000001 else "    ·    готов")
 
 func note(x: float,y: float,s: String,size_px := 20,color := INK,width := -1) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,size_px,color)
 
+func load_background(id: String) -> void:
+	diorama.change_map(id)
+	pulse_angle = 0
+
 func _draw() -> void:
 	if map_id.is_empty():
 		return
 	draw_rect(Rect2(0,-55,1600,800),INK)
+	if not diorama.terrain:
+		draw_landscape()
+		draw_road()
+	draw_texture(diorama.get_texture(),Vector2.ZERO)
+	draw_board()
+
+func draw_landscape() -> void:
 	draw_rect(Rect2(0,0,1280,720),PAPER)
 	var water := Color("82afad")
 	if map_id == "river":
@@ -152,11 +198,20 @@ func _draw() -> void:
 		draw_line(Vector2(x,0),Vector2(x,720),Color(INK,0.09))
 	for y: int in range(0,720,40):
 		draw_line(Vector2(0,y),Vector2(1280,y),Color(INK,0.09))
+
+func draw_road() -> void:
 	var road := PackedVector2Array(ROUTES[map_id])
 	draw_polyline(road,Color("947957"),44)
 	draw_polyline(road,Color("c4ab80"),36)
 	for i: int in road.size()-1:
 		draw_dashed_line(road[i],road[i+1],INK,2,14)
+
+func draw_board() -> void:
+	var road := PackedVector2Array(ROUTES[map_id])
+	if not wave.active and not ended:
+		for x: int in [52,112,172,232]:
+			var p := road[0] + Vector2(x,0)
+			draw_polyline(PackedVector2Array([p+Vector2(-12,-11),p,p+Vector2(-12,11)]),Color("b12f22"),5,true)
 	note(1200,506,"ШТАБ")
 	var t: Tower = towers.get(selected)
 	if t:
@@ -170,15 +225,29 @@ func _draw() -> void:
 		var hex := PackedVector2Array()
 		for i: int in 6:
 			hex.append(p+Vector2.RIGHT.rotated(i*PI/3)*36)
-		draw_colored_polygon(hex,GOLD if selected == slot else PAPER)
+		if not towers.has(slot) or not towers[slot].modeled:
+			draw_colored_polygon(hex,GOLD if selected == slot else PAPER)
 		hex.append(hex[0])
 		draw_polyline(hex,color,4,true)
 		var suffix := " · %d" % towers[slot].profile.level if towers.has(slot) else ""
 		note(p.x-85,p.y+54,NAMES[slot]+suffix,18,INK,170)
-	if effect > 0:
+	for key: String in ABILITIES:
+		if buttons[key].is_hovered() and not buttons[key].disabled:
+			var center: Vector2 = marks[selected]
+			draw_arc(center, ABILITIES[key][0], 0, TAU, 96, Color("c53626"), 3)
+			for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+				draw_line(center-axis*25,center+axis*25,Color("c53626"),3)
+	if effect > 0 and not ended:
+		if strike != "emp_flare":
+			var origin := Vector2(1200, 504)
+			for i: int in range(0, 48, 2):
+				var a := i / 48.0
+				var b := (i+1) / 48.0
+				draw_line(origin.lerp(impact,a)+Vector2.UP*460*a*(1-a),
+					origin.lerp(impact,b)+Vector2.UP*460*b*(1-b),Color("ca3928"),4)
 		draw_circle(impact,blast,Color(1,0.45,0,effect))
 		draw_arc(impact,blast,0,TAU,72,Color("ae4328"),4)
-	note(310,-20,"ШТАБ  %d / 15      КРЕДИТЫ  %d      ВОЛНА  %d / 8" % [hp,money,wave.index],21,GOLD)
+	note(310,-20,"ШТАБ  %d / 15      КРЕДИТЫ  %d      ВОЛНА  %d / 8" % [ceili(hp),money,wave.index],21,GOLD)
 	note(1300,35,NAMES[selected],24,GOLD)
 	note(1300,61,"%s · ур. %d" % [NAMES[t.kind],t.profile.level] if t else "Свободная позиция",18,PAPER)
 	note(1300,437,"ПОДДЕРЖКА",17,GOLD)
@@ -186,15 +255,53 @@ func _draw() -> void:
 	note(1290,645,message,15,PAPER,300)
 	note(1300,687,"Микрофон  %d%%" % roundi(mic*100) if has_node("Voice") else "Управление мышью",16,PAPER)
 	if not wave.active and wave.index > 0 and not ended:
-		var warning: String = {2:"ДРОНЫ",4:"БРОНЯ",7:"ДЕРЖАТЬ СТРОЙ"}.get(wave.index,"Подготовка")
-		note(20,696,"%s   ·   %d с" % [warning,ceili(wave.preparation)],22)
-	if wave.index == 8 and not ended:
-		note(20,690,"ДЕРЖАТЬ СТРОЙ   %d   +%d%%" % [heat.value,roundi((heat.bonus()-1)*100)],20)
-		draw_rect(Rect2(380,674,400,18),INK)
-		draw_rect(Rect2(380,674,heat.value*4,18),Color("bf522a"))
+		var warning: String = {2:"ДРОНЫ",4:"БРОНЯ",7:"Последняя закупка"}.get(wave.index,"Подготовка")
+		note(20,36,"%s   ·   %d с" % [warning,ceili(wave.preparation)],22)
+	if accepts_heat():
+		var label := "СРОЧНАЯ ДИРЕКТИВА" if urgent else "ДЕРЖАТЬ СТРОЙ"
+		draw_rect(Rect2(0,0,1280,48),INK)
+		note(15,31,"%s   ·   %d" % [label,heat.value],19,GOLD)
+		note(585,31,"Темп стрельбы  %d%%" % roundi(100*overheat()*heat.fire_rate()),17,PAPER)
+		draw_rect(Rect2(310,8,240,12),Color("566761"))
+		draw_rect(Rect2(310,8,heat.value*2.4,12),Color("cd542f"))
 		for n: int in [25,50,75]:
-			draw_rect(Rect2(380+n*4,674,3,18),GOLD if heat.value>=n else PAPER)
-			note(370+n*4,712,str(n),15)
-	if paused or ended:
-		draw_rect(Rect2(435,310,410,80),INK)
-		note(435,361,"ПАУЗА" if paused else ("ПОБЕДА" if hp else "ПОРАЖЕНИЕ"),32,GOLD,410)
+			draw_rect(Rect2(310+n*2.4,8,3,12),GOLD if heat.value>=n else PAPER)
+			note(300+n*2.4,39,str(n),15,PAPER)
+		if phase == "last_stand":
+			note(808,31,"Поддержите расчёты голосом · «Держись!»",18,GOLD)
+
+func banner(y: float, caption: String, color: Color) -> void:
+	overlay.draw_rect(Rect2(310,y,660,66),INK)
+	overlay.draw_rect(Rect2(315,y+5,650,56),color,false,2)
+	overlay.draw_string(ThemeDB.fallback_font,Vector2(310,y+42),caption,HORIZONTAL_ALIGNMENT_CENTER,660,25,color)
+
+func draw_overlay() -> void:
+	var field := Rect2(0,0,1280,720)
+	if phase in ["buildup","last_stand","last_directive"]:
+		var pulse := sin(pulse_angle) if effects_enabled else 0.0
+		var light := GOLD if phase == "buildup" else Color("ee3722")
+		overlay.draw_rect(field,Color(light,0.08+0.03*pulse))
+		var closing := phase == "last_directive"
+		for i: int in 20:
+			var alpha := (1.0-i/20.0) * (0.65 if closing else 0.18)
+			overlay.draw_rect(field.grow(-3-i*6),Color(INK,alpha),false,6)
+		if effects_enabled:
+			var noise := Color(INK,0.08*(1-heat.value/100))
+			var span := 100.0 - 70.0*minf(phase_time,1) if closing else 120.0
+			for i: int in 90:
+				var y := fmod(i*113.0+animation_time*66,720)
+				var length := span*(0.6+0.4*sin(i+animation_time*7))
+				for side: int in [0,1]:
+					overlay.draw_rect(Rect2((1280-length)*side,y,length,2),noise)
+	if paused:
+		banner(312,"ПАУЗА",PAPER)
+	elif phase == "last_directive":
+		banner(280,"ОТДАТЬ ПОСЛЕДНИЙ ПРИКАЗ · %d" % ceili(12-phase_time),GOLD)
+	elif ended:
+		if hp <= 0 or phase == "defeat":
+			overlay.draw_rect(field,Color(INK,0.76*minf(1,phase_time*2) if effects_enabled else 0.76))
+			if not effects_enabled or fmod(phase_time,1) < 0.5:
+				overlay.draw_circle(Vector2(1552,680),9,Color("ef472c"))
+			banner(312,outcome,PAPER)
+		elif phase_time >= 0.4:
+			banner(312,outcome,GOLD)

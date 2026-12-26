@@ -21,6 +21,7 @@
    - 02 Gameplay:   scripts/core/, scenes/
    - 03 Voice/STT:  scripts/voice/, addons/, tests/voice/
    - 04 Audio & QA: scripts/audio/, audio/, tests/qa/
+   - 05 Art & Visual Designer: assets/art/, assets/ui/, assets/effects/
 
 5. Обмен между модулями — только через сигналы Godot, без прямых вызовов.
 
@@ -30,6 +31,7 @@
    - 02 Gameplay:   папка ld-gameplay    | ветка agent/gameplay | Agent-Gameplay <gameplay@lastdirective.local>
    - 03 Voice/STT:  папка ld-voice       | ветка agent/voice    | Agent-Voice <voice@lastdirective.local>
    - 04 Audio & QA: папка ld-audio       | ветка agent/audio    | Agent-AudioQA <audio@lastdirective.local>
+   - 05 Art & Visual Designer: отдельная рабочая копия Codex 05 | ветка agent/art | Agent-Art <art@lastdirective.local>
    Формат команд:
    git add <файлы>
    git -c user.name="<Имя>" -c user.email="<почта>" commit -m "<тип>: <описание>"

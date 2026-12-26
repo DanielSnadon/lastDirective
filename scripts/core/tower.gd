@@ -6,6 +6,19 @@ const DATA := {
 	"aa_gun":[100,24,0.4,250], "at_gun":[150,110,1.8,240],
 	"radar_tower":[90,0,0,270]
 }
+const SKILLS := {
+	"mg_nest":["Шквал",24,"Двойной темп на 4 с"],
+	"mortar":["Заградительный огонь",30,"Три взрыва за 0,8 с"],
+	"aa_gun":["Перехват",22,"Удар по пяти дронам"],
+	"at_gun":["Пробитие",28,"180% урона по бронетехнике"],
+	"radar_tower":["Подсветка",35,"+20% урона по целям на 6 с"]
+}
+var recharge := 0.0
+var burst := 0.0
+var shells := 0
+var delay := 0.0
+var impact := Vector2.ZERO
+
 enum State { IDLE, ACQUIRE_TARGET, ATTACK, COOLDOWN }
 enum Mode { FIRST, STRONGEST, CLOSEST }
 
@@ -95,7 +108,7 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 			continue
 		var factor := 0.5 if kind == "aa_gun" and not e.air else 1.0
 		var armor := 0 if kind == "at_gun" else e.armor
-		e.hp -= maxi(1, roundi(DATA[kind][1] * factor * profile.power * radar - armor))
+		e.hp -= maxi(1, roundi(DATA[kind][1] * factor * profile.power * radar * (1.2 if e.marked > 0 else 1.0) - armor))
 	cooldown += DATA[kind][2]
 	state = State.COOLDOWN
 
@@ -126,3 +139,68 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO,6,Color("d9d4b8"))
 	for i: int in profile.level:
 		draw_rect(Rect2(-11+i*8,13,6,4),gold)
+
+func activate(units: Array[Enemy]) -> bool:
+	var candidates: Array[Enemy] = []
+	for e: Enemy in units:
+		if e.hp <= 0 or position.distance_to(e.position) > radius:
+			continue
+		if kind == "aa_gun" and not e.air:
+			continue
+		if kind in ["mg_nest","mortar"] and e.air:
+			continue
+		if kind == "at_gun" and e.kind not in ["T","B"]:
+			continue
+		candidates.append(e)
+	if candidates.is_empty():
+		return false
+	recharge = SKILLS[kind][1]
+	var target := candidates[0]
+	match kind:
+		"mg_nest": burst = 4
+		"mortar":
+			for e: Enemy in candidates:
+				if better(e,target):
+					target = e
+			impact = target.position
+			shells = 2
+			delay = 0.4
+			explode(units)
+		"aa_gun":
+			candidates.sort_custom(func(a: Enemy,b: Enemy) -> bool:
+				return position.distance_squared_to(a.position) < position.distance_squared_to(b.position))
+			for i: int in mini(5,candidates.size()):
+				special_hit(candidates[i],1.0)
+		"at_gun":
+			for e: Enemy in candidates:
+				if e.hp > target.hp:
+					target = e
+			special_hit(target,1.8)
+		"radar_tower":
+			for e: Enemy in candidates:
+				e.marked = 6
+	return true
+
+func special_hit(e: Enemy, factor: float) -> void:
+	var armor := 0 if kind == "at_gun" else e.armor
+	e.hp -= maxi(1,roundi(DATA[kind][1]*profile.power*factor*(1.2 if e.marked > 0 else 1.0)-armor))
+
+func explode(units: Array[Enemy]) -> void:
+	aim = impact-position
+	flash = 0.09
+	queue_redraw()
+	for e: Enemy in units:
+		if not e.air and e.position.distance_to(impact) <= 90 and e.position.distance_to(position) <= radius:
+			special_hit(e,0.5)
+
+func advance_skill(dt: float, units: Array[Enemy]) -> void:
+	recharge = maxf(0,recharge-dt)
+	if recharge < 0.000001:
+		recharge = 0
+	burst = maxf(0,burst-dt)
+	if shells > 0:
+		delay -= dt
+		while shells > 0 and delay <= 0.000001:
+			explode(units)
+			shells -= 1
+			delay += 0.4

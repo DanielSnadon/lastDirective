@@ -1,5 +1,9 @@
 extends Node2D
 
+signal menu_opened()
+signal voice_mode_requested(enabled: bool)
+signal tower_skill_ready(slot_id: String)
+signal tower_skill_used(slot_id: String, tower_type: String)
 signal finale_phase_changed(phase: String)
 signal wave_briefing(index: int)
 signal heat_changed(value: float)
@@ -138,6 +142,7 @@ func finish(won: bool) -> void:
 	if ended:
 		return
 	ended = true
+	clear_skills()
 	wave.active = false
 	directive_pending = false
 	outcome = "ДИРЕКТИВА ВЫПОЛНЕНА" if won else ("Штаб потерян" if hp <= 0 else "Приказ не получен")
@@ -207,6 +212,7 @@ func tick(dt: float) -> void:
 	if wave.active:
 		for i: int in range(units.size()-1,-1,-1):
 			var e := units[i]
+			e.marked = maxf(0,e.marked-dt)
 			e.move(dt)
 			if e.progress_ratio >= 1:
 				hp = maxf(0, hp - e.breach * heat.breach_factor())
@@ -229,7 +235,15 @@ func tick(dt: float) -> void:
 			start_wave()
 	var allies := towers.values()
 	for tower: Tower in allies:
-		tower.tick(dt,units,allies,overheat() * heat.fire_rate())
+		var speed := overheat() * heat.fire_rate()
+		if wave.active:
+			if tower.burst > 0:
+				speed *= 2
+			var before := tower.recharge
+			tower.advance_skill(dt,units)
+			if before > 0 and tower.recharge == 0 and towers.get(selected) == tower and phase != "last_directive":
+				tower_skill_ready.emit(selected)
+		tower.tick(dt,units,allies,speed)
 	settle()
 
 func valid(c: Dictionary) -> bool:
@@ -294,6 +308,8 @@ func execute(c: Dictionary) -> String:
 				return "нет средств"
 			money -= tower.price()
 			tower.upgrade()
+			if tower.profile.level == 3:
+				tower_skill_ready.emit(selected)
 		"ability":
 			var id: String = c.ability_name
 			if timers[id] > 0.000001:
@@ -313,3 +329,30 @@ func execute(c: Dictionary) -> String:
 				elif id == "airstrike" or not e.air:
 					e.hp -= data[1]
 	return ""
+
+func clear_skills() -> void:
+	for t: Tower in towers.values():
+		t.burst = 0
+		t.recharge = 0
+		t.shells = 0
+	for e: Enemy in units:
+		e.marked = 0
+
+func activate_skill(slot_id: String, from_voice: bool) -> void:
+	var t: Tower = towers.get(slot_id)
+	if paused or ended or not wave.active or phase == "last_directive":
+		message = "Нужна активная волна"
+	elif not t:
+		message = "На позиции нет орудия"
+	elif t.profile.level < 3:
+		message = "Требуется уровень 3"
+	elif t.recharge > 0:
+		message = "Перезарядка · %d с" % ceili(t.recharge)
+	elif not t.activate(units):
+		message = "Нет подходящей цели"
+	else:
+		if from_voice:
+			rally()
+		message = "%s · %s" % [NAMES[slot_id],Tower.SKILLS[t.kind][0]]
+		tower_skill_used.emit(slot_id,t.kind)
+		settle()

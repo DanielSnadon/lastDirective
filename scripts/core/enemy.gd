@@ -10,6 +10,7 @@ var armor: int
 var speed: float
 var breach: int
 var reward: int
+var marked := 0.0
 var frozen := 0.0
 var air: bool
 var modeled := false
@@ -38,6 +39,8 @@ func move(dt: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if marked > 0:
+		draw_arc(Vector2.ZERO,19,0,TAU,32,Color("ffd481"),2)
 	var ink := Color("913426") if frozen <= 0 else Color("246fa1")
 	if modeled:
 		if frozen > 0:

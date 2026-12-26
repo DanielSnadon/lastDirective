@@ -1,6 +1,7 @@
 extends Node
 
 signal command_parsed(command: Dictionary)
+signal text_command_parsed(command: Dictionary)
 signal speech_activity(level: float)
 
 # Both names refer to the same event.
@@ -20,6 +21,7 @@ var _capture: AudioEffectCapture
 var _model: Resource
 var _recognizer: Node
 var _mic: AudioStreamPlayer
+var _mouse_hint: Label
 
 
 func _ready() -> void:
@@ -27,18 +29,36 @@ func _ready() -> void:
 	if not status.is_empty() or show_text_input:
 		var layer := CanvasLayer.new()
 		add_child(layer)
+		var panel := VBoxContainer.new()
+		layer.add_child(panel)
+		panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		if not status.is_empty():
+			var reason := Label.new()
+			reason.text = status
+			panel.add_child(reason)
+		_mouse_hint = Label.new()
+		_mouse_hint.text = "Текстовые приказы не подключены. Управляйте мышью."
+		panel.add_child(_mouse_hint)
+		_update_mouse_hint.call_deferred()
 		var field := LineEdit.new()
-		field.placeholder_text = status + "Приказ + Enter"
+		field.placeholder_text = "Приказ + Enter"
 		field.custom_minimum_size.x = 420
-		layer.add_child(field)
-		field.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		panel.add_child(field)
 		field.text_submitted.connect(submit_text)
 		field.text_submitted.connect(func(_text: String) -> void: field.clear())
 
 
+func _update_mouse_hint() -> void:
+	if _mouse_hint:
+		_mouse_hint.visible = text_command_parsed.get_connections().is_empty()
+
+
 func _start_microphone() -> String:
-	if not ClassDB.class_exists("SpeechRecognizer") or not ResourceLoader.exists(model_path):
-		return "Нет gdvosk или модели. "
+	if not ClassDB.class_exists("SpeechRecognizer"):
+		return "Модуль gdvosk не установлен."
+	if not ResourceLoader.exists(model_path):
+		return "Модель распознавания не найдена."
 	if not ProjectSettings.get_setting("audio/driver/enable_input", false) \
 			or AudioServer.get_input_device_list().is_empty() or AudioServer.get_driver_name() == "Dummy":
 		return "Микрофон недоступен. "
@@ -63,6 +83,7 @@ func _start_microphone() -> String:
 
 func _on_map_changed(map_id: String) -> void:
 	_map = map_id
+	_update_mouse_hint()
 	_generation += 1
 	_level = 0.0
 	speech_activity.emit(0.0)
@@ -96,7 +117,8 @@ func _on_final(_confidence: float, phrase: String, generation: int) -> void:
 
 
 func submit_text(phrase: String) -> void:
-	command_parsed.emit(_parser.parse(phrase, _map))
+	_update_mouse_hint()
+	text_command_parsed.emit(_parser.parse(phrase, _map))
 
 
 func _process(delta: float) -> void:

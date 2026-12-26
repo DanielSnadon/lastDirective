@@ -151,7 +151,7 @@ func finish(won: bool) -> void:
 	battle_ended.emit()
 
 func start_wave() -> void:
-	if ended or paused or wave.active:
+	if map_id.is_empty() or ended or paused or wave.active or wave.index >= 8:
 		return
 	wave.start()
 	wave_started.emit(wave.index)
@@ -183,7 +183,7 @@ func settle() -> void:
 	if wave.index < 8 and wave.active and units.is_empty() and wave.pending.is_empty():
 		wave.active = false
 		money += 60
-		wave.preparation = 15
+		wave.preparation = 10
 		wave_cleared.emit(wave.index)
 		wave_briefing.emit(wave.index + 1)
 

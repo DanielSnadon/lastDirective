@@ -32,6 +32,11 @@ var _mic: AudioStreamPlayer
 var _panel: VBoxContainer
 var _status := ""
 var _permission: ConfirmationDialog
+const SETTINGS := "user://voice_input.cfg"
+var _choice := OptionButton.new()
+var _warning := Label.new()
+var _preferred := ""
+var _next_check := 0
 var _allowed := false
 var _last_frames := 0
 var _stalled_seconds := 0.0
@@ -54,7 +59,26 @@ func _ready() -> void:
 	_panel.visible = show_text_input
 	_permission = ConfirmationDialog.new()
 	_permission.title = "Голосовые приказы"
-	_permission.dialog_text = "Разрешить доступ к микрофону до выхода из игры?\nРечь обрабатывается локально без сохранения и отправки."
+	var config := ConfigFile.new()
+	if config.load(SETTINGS) == OK:
+		_preferred = str(config.get_value("input", "device", ""))
+	var form := VBoxContainer.new()
+	form.custom_minimum_size.x = 480
+	form.add_theme_constant_override("separation", 10)
+	_permission.add_child(form)
+	var question := Label.new()
+	question.text = "Разрешить доступ к выбранному микрофону?"
+	form.add_child(question)
+	_choice.fit_to_longest_item = false
+	_choice.clip_text = true
+	_choice.item_selected.connect(_select_device)
+	form.add_child(_choice)
+	_warning.clip_text = true
+	_warning.add_theme_color_override("font_color", Color("ffcb83"))
+	form.add_child(_warning)
+	var note := Label.new()
+	note.text = "Речь обрабатывается на компьютере без записи.\nF3 отключает микрофон. F2 открывает текстовый ввод."
+	form.add_child(note)
 	_permission.ok_button_text = "Разрешить"
 	_permission.cancel_button_text = "Без микрофона"
 	add_child(_permission)
@@ -63,11 +87,39 @@ func _ready() -> void:
 	_publish_initial.call_deferred()
 
 
+func _select_device(index: int) -> void:
+	_permission.get_ok_button().disabled = index < 0
+	_warning.visible = index < 0
+	if index < 0:
+		_choice.text = "Выберите микрофон"
+		_choice.tooltip_text = ""
+	if index >= 0:
+		_choice.tooltip_text = _choice.get_item_metadata(index)
+
+
+func _refresh_devices(devices: PackedStringArray, wanted: String) -> void:
+	_choice.clear()
+	for device: String in devices:
+		_choice.add_item("По умолчанию в Windows" if device == "Default" else device)
+		_choice.set_item_metadata(_choice.item_count - 1, device)
+	var index := devices.find(wanted) if wanted != "" else (0 if devices.size() else -1)
+	_choice.select(index)
+	_warning.text = "Нет устройств ввода." if devices.is_empty() else "Выбранный микрофон недоступен. Выберите другой.\n%s" % wanted
+	_select_device(index)
+
+
+func _device_lost() -> void:
+	_stop_voice()
+	_set_status("Микрофон отключён · %s · F3 выбрать другой" % _preferred)
+
+
 func _publish_initial() -> void:
 	if _worker or _status != "":
 		return
 	if OS.get_name() != "Windows" or not FileAccess.file_exists(LocalVosk.RUNTIME) or not FileAccess.file_exists(model_path):
 		_set_status("Нет модуля или модели · F2 текст", "missing")
+	elif _preferred != "" and not AudioServer.get_input_device_list().has(_preferred):
+		_set_status("Микрофон отключён · %s · F3 выбрать другой" % _preferred)
 	else:
 		_set_status("F3 микрофон · F2 текст", "disabled")
 
@@ -79,8 +131,22 @@ func _allow_microphone() -> void:
 			or AudioServer.get_input_device_list().is_empty() or AudioServer.get_driver_name() == "Dummy":
 		_set_status("Нет устройства ввода · F3 повторить")
 		return
+	if _choice.selected < 0:
+		return
+	_preferred = _choice.get_item_metadata(_choice.selected)
+	if not AudioServer.get_input_device_list().has(_preferred):
+		_device_lost()
+		return
+	_save_device()
 	_allowed = true
 	_start_worker(AudioStreamMicrophone.new())
+
+
+func _save_device() -> void:
+	var config := ConfigFile.new()
+	config.set_value("input", "device", _preferred)
+	if config.save(SETTINGS) != OK:
+		push_warning("Не удалось сохранить выбор микрофона")
 
 
 func _start_worker(source: AudioStream) -> void:
@@ -125,6 +191,8 @@ func _input(event: InputEvent) -> void:
 		_set_status("F3 микрофон · F2 текст", "disabled")
 	elif event.keycode == KEY_F3 and not _worker and not _permission.visible:
 		get_viewport().set_input_as_handled()
+		_refresh_devices(AudioServer.get_input_device_list(), _preferred)
+		_permission.reset_size()
 		_permission.popup_centered()
 	elif event.keycode == KEY_F2:
 		get_viewport().set_input_as_handled()
@@ -158,6 +226,12 @@ func _observe_capture(frames: int, delta: float) -> void:
 func _start_capture(source: AudioStream) -> void:
 	if not _worker or (source is AudioStreamMicrophone and not _allowed):
 		return
+	if source is AudioStreamMicrophone:
+		if not AudioServer.get_input_device_list().has(_preferred):
+			_device_lost()
+			return
+		AudioServer.input_device = _preferred
+		_next_check = Time.get_ticks_msec() + 1500
 	var index := AudioServer.bus_count
 	_bus = "VoiceCapture%d" % get_instance_id()
 	AudioServer.add_bus()
@@ -240,6 +314,11 @@ func _dispatch(raw: String, spoken: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if _allowed and _mic and Time.get_ticks_msec() >= _next_check:
+		_next_check = Time.get_ticks_msec() + 1000
+		if not AudioServer.get_input_device_list().has(_preferred) or (_preferred != "Default" and AudioServer.input_device != _preferred):
+			_device_lost()
+			return
 	if _capture and _worker:
 		_observe_capture(_capture.get_pushed_frames(), delta)
 		var frames := _capture.get_buffer(_capture.get_frames_available())

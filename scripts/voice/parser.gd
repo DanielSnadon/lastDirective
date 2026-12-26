@@ -47,6 +47,27 @@ func normalize(raw: String) -> String:
 	return _separator.sub(raw.to_lower().replace("ё", "е"), " ", true).strip_edges()
 
 
+# Maintenance never enters the approximate order matcher.
+func maintenance(phrase: String, map_id: String) -> Dictionary:
+	if map_id not in ["river", "port"]:
+		return {}
+	match phrase:
+		"подтверждаю снос":
+			return {"action": "confirm", "slot_id": ""}
+		"отмена":
+			return {"action": "cancel", "slot_id": ""}
+	var words := phrase.split(" ")
+	if words.size() != 2 or not FORMS[map_id].has(words[1]):
+		return {}
+	var slot: String = FORMS[map_id][words[1]]
+	match words[0]:
+		"почини", "ремонт", "отремонтируй":
+			return {"action": "repair", "slot_id": slot}
+		"снеси", "снести", "демонтируй":
+			return {"action": "demolish", "slot_id": slot}
+	return {}
+
+
 func rally_count(phrase: String) -> int:
 	# Validate the entire transcript before publishing any impulses.
 	var words := phrase.split(" ")

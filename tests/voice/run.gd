@@ -157,5 +157,36 @@ func _run() -> void:
 	voice._permission.canceled.emit()
 	voice._on_menu_opened()
 	check(not voice._worker and not voice._permission.visible, "return after denial")
+	var requests: Array = []
+	voice.maintenance_requested.connect(func(action: String, slot: String) -> void: requests.append([action, slot]))
+	voice.submit_text("Снеси мост")
+	voice._on_map_changed("river")
+	check(requests.is_empty(), "menu blocks maintenance")
+	var ordinary := texts.size() + received.size()
+	for case_data: Array in [
+		["Почини мост", "repair", "bridge"],
+		["Ремонт мельницу", "repair", "mill"], ["Отремонтируй отмель", "repair", "ford"],
+		["Снеси мост", "demolish", "bridge"], ["Снести базу", "demolish", "depot"],
+		["ДЕМОНТИРУЙ   въезд!", "demolish", "gate"],
+		["Подтверждаю снос.", "confirm", ""], ["Отмена", "cancel", ""],
+	]:
+		requests.clear()
+		voice.submit_text(case_data[0])
+		voice._on_final(1, case_data[0], voice._generation)
+		var expected := case_data.slice(1)
+		check(requests == [expected, expected], case_data[0])
+	check(texts.size() + received.size() == ordinary and voice._level == 0, "maintenance separate")
+	requests.clear()
+	for unsafe: String in ["не снеси мост", "снеси", "снеси форт", "снеси мос", "снести мосты",
+			"снези мост", "сне си мост", "снесимост", "снеси мост и брод", "демонтируй мосг",
+			"подтверждаю сно", "подтверждаюснос", "не подтверждаю снос", "подтверждаю снос моста",
+			"снеси мост подтверждаю снос", "подтверждаю", "отмена сноса"]:
+		voice.submit_text(unsafe)
+		voice._on_final(1, unsafe, voice._generation)
+	voice._on_final(1, "Снеси мост", voice._generation - 1)
+	voice._on_finale_phase_changed("last_directive")
+	voice.submit_text("Подтверждаю снос")
+	voice._on_final(1, "Снеси мост", voice._generation)
+	check(requests.is_empty(), "reject unsafe, stale or final-window maintenance")
 	print("Voice failures: ", failures)
 	quit(int(failures > 0))

@@ -68,32 +68,85 @@ func parse(raw: String, map_id: String, allow_short: bool = false) -> Dictionary
 	return parse_normalized(normalize(raw), map_id, allow_short)
 
 
+const WAVE_START := ["начатьволну", "запуститьволну", "следующаяволна", "начатьбой", "старт"]
+
+
 func parse_normalized(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
-	var empty := {"action": "none", "target": "", "tower_type": "", "ability_name": ""}
-	if map_id in ["river", "port"]:
-		if allow_short:
-			var pair := phrase.split(" ")
-			if pair.size() == 2 and FORMS.ability.has(pair[0]):
-				phrase = pair[0] + " на " + pair[1]
-		var parts := phrase.split(" на ")
-		var actions: Array = ["build", "ability"]
-		if parts.size() == 1:
-			parts = phrase.split(" ", true, 1)
-			actions = ["upgrade"]
-		if parts.size() == 2 and FORMS[map_id].has(parts[1]):
-			var match_action := ""
-			for action: String in actions:
-				if FORMS[action].has(parts[0]):
-					if not match_action.is_empty():
-						print("Voice: неоднозначная команда")
-						return empty
-					match_action = action
-			if not match_action.is_empty():
-				var id: String = FORMS[match_action][parts[0]]
-				return {
-					"action": match_action, "target": FORMS[map_id][parts[1]],
-					"tower_type": id if match_action == "build" else "",
-					"ability_name": id if match_action == "ability" else "",
-				}
-	print("Voice: неизвестная карта или команда")
-	return empty
+	var compact := phrase.replace(" ", "")
+	if map_id in ["river", "port"] and compact.length() in range(5, 40):
+		var command := _match_order(compact, map_id, allow_short)
+		if not command.is_empty():
+			return command
+	print("Voice: неизвестная или неоднозначная команда")
+	return {"action": "none", "target": "", "tower_type": "", "ability_name": ""}
+
+
+func _match_order(text: String, map_id: String, allow_short: bool) -> Dictionary:
+	# An exact place name locks the target, even on the wrong map.
+	var other := "port" if map_id == "river" else "river"
+	for foreign: String in FORMS[other]:
+		if text.ends_with(foreign):
+			return {}
+	var slots: Dictionary = FORMS[map_id]
+	var exact := ""
+	for slot: String in slots:
+		if text.ends_with(slot):
+			exact = slot
+			break
+
+	# Keep the grammar boundary intact. A long tower name must not pay
+	# for a missing preposition, an unrelated target or a second order.
+	var best := 100
+	var winners := {}
+	for slot: String in slots:
+		if exact != "" and exact != slot:
+			continue
+		var budget := 0 if exact != "" else maxi(1, floori(slot.length() * 0.2))
+		for size: int in range(slot.length() - budget, slot.length() + budget + 1):
+			if size >= text.length():
+				continue
+			var suffix := text.right(size)
+			var cost := 0 if suffix == slot else _distance(suffix, slot)
+			if cost > budget or cost > best:
+				continue
+			var prefix := text.left(-size)
+			var has_na := prefix.ends_with("на")
+			var word := prefix.trim_suffix("на")
+			for action: String in ["upgrade", "build", "ability"]:
+				if action == "upgrade" and has_na:
+					continue
+				if not has_na and action != "upgrade" and not (allow_short and action == "ability"):
+					continue
+				for form: String in FORMS[action]:
+					var ref := form.replace(" ", "")
+					var length := ref.length() + slot.length() + (2 if has_na else 0)
+					var limit := mini(best, floori(length * 0.2))
+					if cost + absi(ref.length() - word.length()) > limit:
+						continue
+					var score := cost + (0 if ref == word else _distance(word, ref))
+					if score > limit or score - cost >= ref.length():
+						continue
+					if score < best:
+						winners.clear()
+						best = score
+					var id: String = FORMS[action][form]
+					var target: String = slots[slot]
+					winners[[action, target, id]] = {
+						"action": action, "target": target,
+						"tower_type": id if action == "build" else "",
+						"ability_name": id if action == "ability" else "",
+					}
+	return winners.values()[0] if winners.size() == 1 else {}
+
+
+func _distance(a: String, b: String) -> int:
+	var row := range(b.length() + 1)
+	for i: int in a.length():
+		var diagonal: int = row[0]
+		row[0] = i + 1
+		for j: int in b.length():
+			var above: int = row[j + 1]
+			var edit := 0 if a[i] == b[j] else 1
+			row[j + 1] = mini(diagonal + edit, 1 + mini(above, row[j]))
+			diagonal = above
+	return row[b.length()]

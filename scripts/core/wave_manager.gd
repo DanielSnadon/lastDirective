@@ -2,7 +2,7 @@ extends RefCounted
 
 const GROUPS := ["I10", "I8 B2 I6", "I8 D5 B3", "I18 B5 D6", "B4 T2 I14 D6",
 	"D10 B8 T3 I16", "T4 I20 B10 D12", "T2 B4 I8 D5 T2 B4 I8 D5 T2 B4 I8 D5 T2 B4 I8 D5"]
-const STEP := [1.6, 1.4, 1.3, 1.0, 1.2, 0.95, 0.85, 0.8]
+const STEP := [1.25, 1.15, 1.10, 1.0, 1.2, 0.95, 0.85, 0.8]
 var index := 0
 var active := false
 var preparation := 0.0

@@ -18,9 +18,10 @@
 
 4. Владение папками (строго не выходить за пределы своей зоны):
    - 01 Team Lead:  docs/
-   - 02 Gameplay:   scripts/core/, scenes/
+   - 02 Gameplay:   scripts/core/, scenes/ и корневой project.godot для этапа 4
    - 03 Voice/STT:  scripts/voice/, addons/, tests/voice/
    - 04 Audio & QA: scripts/audio/, audio/, tests/qa/
+   - 05 Art & Visual Designer: assets/art/, assets/ui/, assets/effects/
 
 5. Обмен между модулями — только через сигналы Godot, без прямых вызовов.
 
@@ -30,7 +31,17 @@
    - 02 Gameplay:   папка ld-gameplay    | ветка agent/gameplay | Agent-Gameplay <gameplay@lastdirective.local>
    - 03 Voice/STT:  папка ld-voice       | ветка agent/voice    | Agent-Voice <voice@lastdirective.local>
    - 04 Audio & QA: папка ld-audio       | ветка agent/audio    | Agent-AudioQA <audio@lastdirective.local>
+   - 05 Art & Visual Designer: отдельная рабочая копия Codex 05 | ветка agent/art | Agent-Art <art@lastdirective.local>
    Формат команд:
    git add <файлы>
    git -c user.name="<Имя>" -c user.email="<почта>" commit -m "<тип>: <описание>"
    git push origin <ветка>
+
+7. Отчёт после каждой задачи — четыре строки в ответе, затем блок Git из п. 6. Коммитить свою работу и публиковать свою ветку самостоятельно. Сводку [status.md](status.md) обновляет только Team Lead по фактическим коммитам. Остальные агенты не редактируют docs/.
+
+- **Что сделано** — файлы и изменение для игрока.
+- **Что проверить** — где увидеть результат или как запустить. На этапе 4 предусмотрены только проверки из [плана интеграции](status.md) и связанных с ним ТЗ.
+- **Блокеры / зависимости** — владелец, сигнал или ресурс, либо «нет».
+- **Git** — ветка, хеш, состояние push. Ниже привести команды с автором своей роли.
+
+04 фиксирует только встреченные ошибки в tests/qa/bugs.md по одной строке на случай. Формат — [ветка] проблема → шаги воспроизведения → ожидание / факт. Отдельный этап тестирования не вводится.

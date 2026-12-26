@@ -1,0 +1,100 @@
+extends SceneTree
+
+var parser := preload("../../scripts/voice/parser.gd").new()
+var received: Array[Dictionary] = []
+var failures := 0
+var texts: Array[Dictionary] = []
+var rallies := 0
+var directives := 0
+
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var count := 0
+	var slots := {}
+	var actions := {}
+	for line: String in FileAccess.get_file_as_string("res://docs/commands.md").split("\n"):
+		var row := line.strip_edges().split(" | ")
+		if row.size() != 3:
+			continue
+		if row[0].is_valid_int():
+			count += 1
+			var map_id := "port" if count >= 7 and count <= 12 else "river"
+			check(parser.parse(row[1], map_id) == JSON.parse_string(row[2].trim_prefix("`").trim_suffix("`")), line)
+		elif row[0] in ["build", "ability", "upgrade"]:
+			for word: String in row[2].split(", "):
+				actions[word] = [row[0], row[1]]
+		elif row[0].get_slice(" · ", row[0].count(" · ")) in ["river", "port"]:
+			for slot: String in row[2].split(", "):
+				slots[slot] = [row[0].split(" · ")[-1], row[1]]
+	check(count == 16 and slots.size() == 29 and actions.size() == 20, "contract size")
+	for slot: String in slots:
+		for word: String in actions:
+			var action: String = actions[word][0]
+			var phrase := word.to_upper() + ("... " if action == "upgrade" else ",  НА\t") + slot + "!"
+			check(parser.parse(phrase, slots[slot][0]) == {
+				"action": action, "target": slots[slot][1],
+				"tower_type": actions[word][1] if action == "build" else "",
+				"ability_name": actions[word][1] if action == "ability" else ""}, phrase)
+	var empty := {"action":"none", "target":"", "tower_type":"", "ability_name":""}
+	for bad: String in ["", "  ", "шшш", "усиль форт", "залп на мост усиль брод", "радар мост", "усиль на мост"]:
+		check(parser.parse(bad, "river") == empty, bad)
+	check(parser.parse("усиль мост", "unknown") == empty, "unknown")
+	check(parser.parse("пулемет на мост", "river").tower_type == "mg_nest", "е")
+	var voice := preload("../../scripts/voice/voice.gd").new()
+	voice.show_text_input = true
+	voice.model_path = "res://tests/voice/no-model.vosk"
+	root.add_child(voice)
+	voice.command_parsed.connect(func(cmd: Dictionary) -> void: received.append(cmd))
+	voice.text_command_parsed.connect(func(cmd: Dictionary) -> void: texts.append(cmd))
+	voice.rally_called.connect(func() -> void: rallies += 1)
+	voice.last_directive_requested.connect(func() -> void: directives += 1)
+	var field := voice.find_children("*", "LineEdit", true, false).front() as LineEdit
+	field.text_submitted.emit("усиль мост")
+	check(texts == [empty] and received.is_empty(), "before map")
+	voice._on_map_changed("river")
+	voice._on_final(1, "усиль мост", 1)
+	voice._on_final(1, "усиль мост", 1)
+	check(received.size() == 2 and voice._level == 1, "repeats")
+	voice._process(2)
+	check(voice._level == 0, "decay")
+	voice._on_map_changed("port")
+	voice._on_final(1, "усиль форт", 1)
+	voice._on_final(1, "усиль форт", 2)
+	check(received.size() == 3 and received.back().target == "fort", "map reset")
+	voice.submit_text("Импульс маяк")
+	check(texts.back() == empty, "early shortcut")
+	voice._on_finale_phase_changed("buildup")
+	voice.submit_text("Импульс маяк")
+	check(texts.back() == parser.parse("Импульс на маяк", "port"), "text shortcut")
+	voice.submit_text("Огонь!")
+	check(texts.back() == empty and rallies == 0, "text rally")
+	voice._on_finale_phase_changed("last_stand")
+	voice._on_final(0, "Огонь, огонь, держать! Не сдаваться! Держись!", 2)
+	check(rallies == 5 and received.size() == 3, "rally sequence")
+	voice._on_final(1, "Огонь шум", 2)
+	check(rallies == 5 and received.back() == empty, "mixed rally")
+	voice._on_final(1, "Залп кран", 2)
+	check(received.back() == parser.parse("Залп на кран", "port"), "speech shortcut")
+	voice._on_finale_phase_changed("last_directive")
+	voice._on_final(1, "Вызываю огонь на себя", 2)
+	voice.submit_text("Залп на кран")
+	voice.submit_text("Огонь по своим координатам сейчас")
+	check(directives == 0, "stale or inexact")
+	voice._on_final(0, "ОГОНЬ по своим координатам!", 3)
+	field.text_submitted.emit("Вызываю огонь на себя")
+	check(directives == 2 and rallies == 5 and received.size() == 5 and texts.size() == 4, "directive routing")
+	voice._on_battle_ended()
+	voice.submit_text("Вызываю огонь на себя")
+	check(directives == 2 and texts.size() == 5 and texts.back() == empty, "battle reset")
+	print("Voice failures: ", failures)
+	quit(int(failures > 0))

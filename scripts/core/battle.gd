@@ -1,0 +1,315 @@
+extends Node2D
+
+signal finale_phase_changed(phase: String)
+signal wave_briefing(index: int)
+signal heat_changed(value: float)
+signal urgent_changed(active: bool)
+signal map_changed(map_id: String)
+signal command_executed(command: Dictionary)
+signal battle_ended()
+signal wave_started(index: int)
+signal wave_cleared(index: int)
+signal finale_started()
+signal finale_ended(victory: bool)
+
+const Enemy := preload("enemy.gd")
+const Tower := preload("tower.gd")
+const WaveManager := preload("wave_manager.gd")
+const Heat := preload("heat.gd")
+const ROUTES := {
+	"river":[Vector2(0,180),Vector2(600,180),Vector2(600,540),Vector2(1280,540)],
+	"port":[Vector2(0,540),Vector2(380,540),Vector2(380,180),Vector2(910,180),Vector2(910,540),Vector2(1280,540)]
+}
+const SLOTS := {
+	"river":{"bridge":Vector2(180,270),"mill":Vector2(410,90),"ford":Vector2(690,230),
+		"hill":Vector2(510,460),"depot":Vector2(830,450),"gate":Vector2(1100,630)},
+	"port":{"pier":Vector2(200,450),"hangar":Vector2(470,400),"beacon":Vector2(520,90),
+		"crane":Vector2(790,270),"dock":Vector2(1000,350),"fort":Vector2(1130,630)}
+}
+const NAMES := {
+	"bridge":"Мост","mill":"Мельница","ford":"Брод","hill":"Высота","depot":"Склад","gate":"Ворота",
+	"pier":"Причал","hangar":"Ангар","beacon":"Маяк","crane":"Кран","dock":"Док","fort":"Форт",
+	"mg_nest":"Пулемёт","mortar":"Миномёт","aa_gun":"Зенитка","at_gun":"Пушка","radar_tower":"Радар",
+	"airstrike":"Авиаудар","artillery":"Залп","emp_flare":"Импульс","upgrade":"Усиление"
+}
+const ABILITIES := {"airstrike":[150,240,24],"artillery":[210,180,18],"emp_flare":[190,0,16]}
+var map_id := ""
+var ground := Path2D.new()
+var air := Path2D.new()
+var units: Array[Enemy] = []
+var towers := {}
+var marks := {}
+var timers := {}
+var wave := WaveManager.new()
+var heat := Heat.new()
+var hp := 15.0
+var phase := ""
+var urgent := false
+var phase_time := 0.0
+var spawned := 0
+var directive_pending := false
+var outcome := ""
+var strike := ""
+var animation_time := 0.0
+var money := 300
+var paused := false
+var ended := false
+var selected := ""
+var message := ""
+var mic := 0.0
+var effect := 0.0
+var impact := Vector2.ZERO
+var blast := 0.0
+
+func reset(id: String) -> void:
+	if map_id != "" and not ended:
+		battle_ended.emit()
+	for node: Node in units + towers.values():
+		node.free()
+	units.clear()
+	towers.clear()
+	marks.clear()
+	map_id = id
+	ground.curve = Curve2D.new()
+	for point: Vector2 in ROUTES[id]:
+		ground.curve.add_point(point)
+	air.curve = ground.curve
+	for slot: String in SLOTS[id]:
+		marks[slot] = ground.curve.get_closest_point(SLOTS[id][slot])
+	selected = SLOTS[id].keys()[0]
+	for key: String in ABILITIES:
+		timers[key] = 0.0
+	wave = WaveManager.new()
+	heat = Heat.new()
+	hp = 15.0
+	phase = ""
+	phase_time = 0
+	animation_time = 0
+	spawned = 0
+	directive_pending = false
+	outcome = ""
+	strike = ""
+	set_urgent(false)
+	heat_changed.emit(0)
+	money = 300
+	ended = false
+	paused = false
+	effect = 0
+	message = "Выберите позицию и постройте орудие"
+	map_changed.emit(id)
+	wave_briefing.emit(1)
+	queue_redraw()
+
+func set_urgent(active: bool) -> void:
+	if active != urgent:
+		urgent = active
+		urgent_changed.emit(active)
+
+func enter_phase(next: String) -> void:
+	phase = next
+	phase_time = 0.0
+	if not accepts_heat():
+		set_urgent(false)
+	finale_phase_changed.emit(phase)
+
+func accepts_heat() -> bool:
+	return phase in ["buildup", "last_stand"]
+
+func rally() -> void:
+	if paused or ended or not accepts_heat():
+		return
+	heat.pulse()
+	heat_changed.emit(heat.value)
+	set_urgent(heat.value >= 75)
+
+func request_directive() -> void:
+	if not paused and not ended and phase == "last_directive" and phase_time < 12:
+		# Resolve after breaches and the deadline in the same physics tick.
+		directive_pending = true
+
+func overheat() -> float:
+	match phase:
+		"buildup": return lerpf(1.0, 0.85, minf(1, phase_time / 30.4))
+		"last_stand": return lerpf(0.85, 0.7, minf(1, phase_time / 29.6))
+		"last_directive": return 0.7
+	return 1.0
+
+func finish(won: bool) -> void:
+	if ended:
+		return
+	ended = true
+	wave.active = false
+	directive_pending = false
+	outcome = "ДИРЕКТИВА ВЫПОЛНЕНА" if won else ("Штаб потерян" if hp <= 0 else "Приказ не получен")
+	if won:
+		for e: Enemy in units:
+			e.free()
+		units.clear()
+	if wave.index == 8:
+		enter_phase("victory" if won else "defeat")
+		finale_ended.emit(won)
+	battle_ended.emit()
+
+func start_wave() -> void:
+	if ended or paused or wave.active:
+		return
+	wave.start()
+	wave_started.emit(wave.index)
+	if wave.index == 8:
+		finale_started.emit()
+	spawn(0)
+
+func spawn(dt: float) -> void:
+	var code := wave.spawn(dt)
+	if code != "":
+		var e := Enemy.new(code)
+		(air if e.air else ground).add_child(e)
+		units.append(e)
+		if wave.index == 8:
+			spawned += 1
+			match spawned:
+				1: enter_phase("buildup")
+				39: enter_phase("last_stand")
+				76: enter_phase("last_directive")
+
+func settle() -> void:
+	for i: int in range(units.size()-1,-1,-1):
+		var e := units[i]
+		if e.hp <= 0:
+			if wave.index < 8:
+				money += e.reward
+			units.remove_at(i)
+			e.free()
+	if wave.index < 8 and wave.active and units.is_empty() and wave.pending.is_empty():
+		wave.active = false
+		money += 60
+		wave.preparation = 15
+		wave_cleared.emit(wave.index)
+		wave_briefing.emit(wave.index + 1)
+
+func tick(dt: float) -> void:
+	if paused:
+		return
+	animation_time += dt
+	phase_time += dt
+	if ended:
+		return
+	effect -= dt
+	if accepts_heat():
+		var previous := heat.value
+		heat.advance(dt)
+		if previous != heat.value:
+			heat_changed.emit(heat.value)
+			set_urgent(heat.value >= 75)
+	var elapsed := dt * heat.recovery()
+	for key: String in timers:
+		timers[key] = maxf(0, timers[key] - elapsed)
+	if wave.active:
+		for i: int in range(units.size()-1,-1,-1):
+			var e := units[i]
+			e.move(dt)
+			if e.progress_ratio >= 1:
+				hp = maxf(0, hp - e.breach * heat.breach_factor())
+				units.remove_at(i)
+				e.free()
+				if hp == 0:
+					finish(false)
+					return
+		if phase == "last_directive":
+			if phase_time >= 12.0 - 0.000001:
+				finish(false)
+				return
+			if directive_pending:
+				finish(true)
+				return
+		spawn(dt)
+	elif wave.index > 0:
+		wave.preparation -= dt
+		if wave.preparation <= 0.000001:
+			start_wave()
+	var allies := towers.values()
+	for tower: Tower in allies:
+		tower.tick(dt,units,allies,overheat() * heat.fire_rate())
+	settle()
+
+func valid(c: Dictionary) -> bool:
+	if c.size() != 4:
+		return false
+	for key: String in ["action","target","tower_type","ability_name"]:
+		if typeof(c.get(key)) != TYPE_STRING:
+			return false
+	if not SLOTS[map_id].has(c.target):
+		return false
+	match c.action:
+		"build": return Tower.DATA.has(c.tower_type) and c.ability_name == ""
+		"upgrade": return c.tower_type == "" and c.ability_name == ""
+		"ability": return c.tower_type == "" and ABILITIES.has(c.ability_name)
+	return false
+
+func command_received(c: Dictionary) -> void:
+	order(c,true)
+
+func speech_activity(level: float) -> void:
+	mic = clampf(level,0,1)
+
+func order(c: Dictionary, voice := false) -> void:
+	if ended or paused or phase == "last_directive" or map_id == "" or c.get("action") == "none":
+		return
+	if not valid(c):
+		message = "Приказ отклонён"
+		return
+	if voice:
+		rally()
+	selected = c.target
+	var key: String = c.tower_type + c.ability_name if c.action != "upgrade" else "upgrade"
+	var reason := execute(c)
+	message = "%s · %s — %s" % [NAMES[selected],NAMES[key],reason if reason else "принято"]
+	if reason.is_empty():
+		command_executed.emit(c.duplicate())
+		settle()
+	queue_redraw()
+
+func execute(c: Dictionary) -> String:
+	var tower: Tower = towers.get(selected)
+	if wave.index == 8 and c.action != "ability":
+		return "закупка закрыта"
+	match c.action:
+		"build":
+			if tower:
+				return "занято"
+			var cost: int = Tower.DATA[c.tower_type][0]
+			if money < cost:
+				return "нет средств"
+			money -= cost
+			tower = Tower.new(c.tower_type)
+			tower.position = SLOTS[map_id][selected]
+			towers[selected] = tower
+			add_child(tower)
+		"upgrade":
+			if not tower:
+				return "нет башни"
+			if tower.profile.level == 3:
+				return "максимум"
+			if money < tower.price():
+				return "нет средств"
+			money -= tower.price()
+			tower.upgrade()
+		"ability":
+			var id: String = c.ability_name
+			if timers[id] > 0.000001:
+				return "перезарядка"
+			var data: Array = ABILITIES[id]
+			timers[id] = data[2]
+			strike = id
+			effect = 0.45
+			impact = marks[selected]
+			blast = data[0]
+			for e: Enemy in units:
+				if impact.distance_to(e.position) > blast:
+					continue
+				if id == "emp_flare":
+					if e.kind != "I":
+						e.frozen = 5
+				elif id == "airstrike" or not e.air:
+					e.hp -= data[1]
+	return ""

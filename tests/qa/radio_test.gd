@@ -42,7 +42,10 @@ func _run() -> void:
 	radio._on_finale_started()
 	await create_timer(0.2).timeout
 	assert(radio._alarm.playing and radio._alarm.volume_db > -36)
+	var alarm_bus := AudioServer.get_bus_index(&"FinaleAlarm")
+	assert(is_equal_approx(AudioServer.get_bus_volume_db(alarm_bus), -8.0))
 	radio._on_battle_ended()
+	assert(is_zero_approx(AudioServer.get_bus_volume_db(alarm_bus)))
 	assert(not radio._alarm.playing and not radio._voice.playing and radio._pending == "")
 	radio._on_command_executed(orders[1])
 	assert(not radio._voice.playing)

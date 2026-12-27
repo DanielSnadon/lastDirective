@@ -48,7 +48,7 @@ func instance_for(key: String) -> Node3D:
 func change_map(id: String) -> void:
 	if terrain:
 		terrain.free()
-	inclined = id == "river"
+	inclined = id != "port"
 	var pitch := deg_to_rad(40 if inclined else 90)
 	camera.rotation.x = -pitch
 	camera.position = Vector3(6.4,0,3.6) + camera.basis.z * 14
@@ -59,10 +59,51 @@ func change_map(id: String) -> void:
 	fill.light_color = Color("b6d4ff") if inclined else Color.WHITE
 	fill.light_energy = 0.32 if inclined else 0.55
 	var path := "res://assets/art/maps/river_backdrop.png"
-	backdrop = load(path) if inclined and not primitives and ResourceLoader.exists(path) else null
+	backdrop = load(path) if id == "river" and not primitives and ResourceLoader.exists(path) else null
+	if id in ["canyon","tundra","marsh"]:
+		backdrop = landscape(id)
 	terrain = null if inclined else instance_for("maps/" + id)
 	if terrain:
 		stage.add_child(terrain)
+
+var landscapes := {}
+
+func landscape(id: String) -> Texture2D:
+	if landscapes.has(id):
+		return landscapes[id]
+	var palette: Array = {
+		"canyon":["ba754c","d99760","944936","65332b","efbb78"],
+		"tundra":["afcbd2","dbe8e4","89afb9","427080","f2fcff"],
+		"marsh":["617f54","819948","346660","204e50","b7be60"]
+	}[id]
+	var image := Image.create(1280,720,false,Image.FORMAT_RGB8)
+	image.fill(Color(palette[0]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = id.hash()
+	for i: int in 420:
+		var x := rng.randi_range(0,1279)
+		var y := rng.randi_range(0,719)
+		var r := rng.randi_range(5,35)
+		if id == "canyon":
+			# Stepped sandstone shelves bordering the switchbacks.
+			y = rng.randi_range(0,68) if i%2 else rng.randi_range(610,719)
+			for j: int in 4:
+				image.fill_rect(Rect2i(x+j*4,y+j*4,r*3-j*3,r+8-j*2),Color(palette[[3,2,1,4][j]]))
+		elif id == "tundra":
+			image.fill_rect(Rect2i(x,y,r*3,2),Color(palette[1]))
+			if y > 320 and y < 470 and x < 820:
+				image.fill_rect(Rect2i(x,y,6,24),Color(palette[3]))
+				for j: int in 14:
+					image.fill_rect(Rect2i(x+3-j,y-j-2,2*j+1,2),Color(palette[4 if j < 5 else 3]))
+		else:
+			var bank := int(350+125*sin(x/125.0))
+			image.fill_rect(Rect2i(x,bank,32,80),Color(palette[2]))
+			image.fill_rect(Rect2i(x,bank+12,24,3),Color(palette[3]))
+			for j: int in 4:
+				image.fill_rect(Rect2i(x+4*j,y+j,2,10),Color(palette[1 if j%2 else 4]))
+	var texture := ImageTexture.create_from_image(image)
+	landscapes[id] = texture
+	return texture
 
 func part(parent: Node3D, size_m: Vector3, offset: Vector3, color: Color) -> void:
 	var mesh := BoxMesh.new()
@@ -99,16 +140,16 @@ func primitive(unit: Node2D) -> Node3D:
 		for i: int in unit.profile.level:
 			part(body,Vector3(0.045,0.03,0.07),Vector3(-0.09+i*0.09,0.14,0.2),brass)
 	else:
-		var length: float = {"I":0.17,"B":0.32,"T":0.41,"D":0.23}[unit.kind]
+		var length: float = {"I":0.17,"B":0.32,"T":0.41,"D":0.23}[unit.base_kind]
 		part(body,Vector3(length,0.14,0.2),Vector3(0,0.07,0),Color("c3442a"))
-		if unit.kind in ["T","B"]:
+		if unit.base_kind in ["T","B"]:
 			part(body,Vector3(length*0.76,0.04,0.17),Vector3(0,0.16,0),Color("823629"))
 			for side: int in [-1,1]:
 				part(body,Vector3(length*0.85,0.09,0.04),Vector3(0,0.07,side*0.11),dark)
 			part(body,Vector3(0.055,0.025,0.105),Vector3(-length*0.24,0.19,0),Color("d89b66"))
-		if unit.kind == "D":
+		if unit.base_kind == "D":
 			part(body,Vector3(0.08,0.05,0.45),Vector3(0,0.19,0),dark)
-		elif unit.kind == "T":
+		elif unit.base_kind == "T":
 			part(body,Vector3(0.32,0.1,0.09),Vector3(0.1,0.2,0),dark)
 		else:
 			part(body,Vector3(0.06,0.05,0.12),Vector3(length/4,0.2,0),dark)
@@ -149,6 +190,11 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		if not model:
 			model = primitive(unit)
 		slot.add_child(model)
+		if not turret and unit.kind in Enemy.TINT:
+			var tint := StandardMaterial3D.new()
+			tint.albedo_color = Enemy.TINT[unit.kind]
+			for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+				mesh.material_override = tint
 		record.key = key
 		record.model = model
 		record.rotors = model.find_children("Rotor*", "Node3D", true, false)
@@ -180,10 +226,10 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 
 func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0) -> void:
 	for t: Tower in towers.values():
-		sync(t,"towers/%s_%d" % [t.kind,t.profile.level],t.aim.angle(),true)
+		sync(t,"towers/%s_%d" % [t.kind,0 if t.kind in ["sniper","tesla"] else t.profile.level],t.aim.angle(),true)
 	for e: Enemy in units:
-		sync(e,"enemies/" + MODELS[e.kind],e.facing,false)
-		if dt <= 0 or e.frozen > 0 or e.kind == "I":
+		sync(e,"enemies/" + MODELS[e.base_kind],e.facing,false)
+		if dt <= 0 or e.frozen > 0 or e.base_kind == "I":
 			continue
 		var record: Dictionary = figures[e.get_instance_id()]
 		for rotor: Node3D in record.rotors:

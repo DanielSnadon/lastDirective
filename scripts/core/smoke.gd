@@ -108,7 +108,7 @@ func finale(win: bool) -> void:
 	var phases: Array[String] = []
 	var capture := func(phase: String) -> void: phases.append(phase)
 	game.finale_phase_changed.connect(capture)
-	game.wave.index = 7
+	game.wave.index = game.FINAL_WAVE - 1
 	click(0,"start")
 	game.diorama.update_figures(game.towers,game.units)
 	check(game.phase == "buildup" and game.spawned == 1,"first spawn")
@@ -218,7 +218,7 @@ func check_maintenance() -> void:
 	check(not game.towers.has("bridge") and game.money == credits+15,"one refund")
 	game.restart()
 	click(0,"mg_nest")
-	game.wave.index = 7
+	game.wave.index = game.FINAL_WAVE - 1
 	game.start_wave()
 	var gun: Node = game.towers.bridge
 	gun.damage(20)

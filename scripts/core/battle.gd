@@ -1,6 +1,10 @@
 extends Node2D
 
+signal enemy_shot(origin: Vector2, target: Vector2)
 signal menu_opened()
+const FINAL_WAVE := 12
+var duel_enabled := false
+var rival: Variant = null
 signal voice_mode_requested(enabled: bool)
 signal tower_skill_ready(slot_id: String)
 signal tower_skill_used(slot_id: String, tower_type: String)
@@ -21,16 +25,27 @@ const Tower := preload("tower.gd")
 const WaveManager := preload("wave_manager.gd")
 const Heat := preload("heat.gd")
 const ROUTES := {
+	"canyon":[Vector2(0,160),Vector2(840,160),Vector2(840,340),Vector2(330,340),Vector2(330,540),Vector2(1280,540)],
+	"tundra":[Vector2(0,200),Vector2(1060,200),Vector2(1060,540),Vector2(1280,540)],
+	"marsh":[Vector2(0,370),Vector2(220,370),Vector2(220,180),Vector2(510,180),Vector2(510,470),Vector2(800,470),Vector2(800,240),Vector2(1050,240),Vector2(1050,540),Vector2(1280,540)],
 	"river":[Vector2(0,180),Vector2(600,180),Vector2(600,540),Vector2(1280,540)],
 	"port":[Vector2(0,540),Vector2(380,540),Vector2(380,180),Vector2(910,180),Vector2(910,540),Vector2(1280,540)]
 }
 const SLOTS := {
+	"canyon":{"bridge":Vector2(165,250),"mill":Vector2(490,245),"ford":Vector2(940,245),
+		"hill":Vector2(220,450),"depot":Vector2(650,435),"gate":Vector2(1100,630)},
+	"tundra":{"bridge":Vector2(135,300),"mill":Vector2(360,100),"ford":Vector2(590,300),
+		"hill":Vector2(845,100),"depot":Vector2(960,410),"gate":Vector2(1130,630)},
+	"marsh":{"bridge":Vector2(110,275),"mill":Vector2(365,270),"ford":Vector2(410,415),
+		"hill":Vector2(675,375),"depot":Vector2(922,340),"gate":Vector2(1150,440)},
 	"river":{"bridge":Vector2(180,270),"mill":Vector2(410,90),"ford":Vector2(690,230),
 		"hill":Vector2(510,460),"depot":Vector2(830,450),"gate":Vector2(1100,630)},
 	"port":{"pier":Vector2(200,450),"hangar":Vector2(470,400),"beacon":Vector2(520,90),
 		"crane":Vector2(790,270),"dock":Vector2(1000,350),"fort":Vector2(1130,630)}
 }
 const NAMES := {
+	"river":"Переправа","port":"Порт","canyon":"Каньон","tundra":"Тундра","marsh":"Болота",
+	"tesla":"Тесла","sniper":"Снайпер",
 	"bridge":"Мост","mill":"Мельница","ford":"Брод","hill":"Высота","depot":"Склад","gate":"Ворота",
 	"pier":"Причал","hangar":"Ангар","beacon":"Маяк","crane":"Кран","dock":"Док","fort":"Форт",
 	"mg_nest":"Пулемёт","mortar":"Миномёт","aa_gun":"Зенитка","at_gun":"Пушка","radar_tower":"Радар",
@@ -71,7 +86,21 @@ var effect := 0.0
 var impact := Vector2.ZERO
 var blast := 0.0
 
+func _init() -> void:
+	menu_opened.connect(_leave_duel)
+
+func _leave_duel() -> void:
+	rival = null
+	duel_enabled = false
+
 func reset(id: String) -> void:
+	rival = null
+	if duel_enabled and ResourceLoader.exists("res://scripts/core/rival.gd"):
+		var script := load("res://scripts/core/rival.gd") as Script
+		rival = script.new()
+		rival.reset()
+	elif duel_enabled:
+		duel_enabled = false
 	cancel_sale()
 	if map_id != "" and not ended:
 		battle_ended.emit()
@@ -158,29 +187,32 @@ func finish(won: bool) -> void:
 		for e: Enemy in units:
 			e.free()
 		units.clear()
-	if wave.index == 8:
+	if wave.index == FINAL_WAVE:
 		enter_phase("victory" if won else "defeat")
 		finale_ended.emit(won)
 	battle_ended.emit()
 
 func start_wave() -> void:
-	if map_id.is_empty() or ended or paused or wave.active or wave.index >= 8:
+	if map_id.is_empty() or ended or paused or wave.active or wave.index >= FINAL_WAVE:
 		return
 	wave.start()
-	if wave.index == 8:
+	if wave.index == FINAL_WAVE:
 		cancel_sale()
 	wave_started.emit(wave.index)
-	if wave.index == 8:
+	if wave.index == FINAL_WAVE:
 		finale_started.emit()
 	spawn(0)
+
+func add_enemy(code: String) -> void:
+	var e := Enemy.new(code)
+	(air if e.air else ground).add_child(e)
+	units.append(e)
 
 func spawn(dt: float) -> void:
 	var code := wave.spawn(dt)
 	if code != "":
-		var e := Enemy.new(code)
-		(air if e.air else ground).add_child(e)
-		units.append(e)
-		if wave.index == 8:
+		add_enemy(code)
+		if wave.index == FINAL_WAVE:
 			spawned += 1
 			match spawned:
 				1: enter_phase("buildup")
@@ -191,11 +223,11 @@ func settle() -> void:
 	for i: int in range(units.size()-1,-1,-1):
 		var e := units[i]
 		if e.hp <= 0:
-			if wave.index < 8:
+			if wave.index < FINAL_WAVE:
 				money += e.reward
 			units.remove_at(i)
 			e.free()
-	if wave.index < 8 and wave.active and units.is_empty() and wave.pending.is_empty():
+	if wave.index < FINAL_WAVE and wave.active and units.is_empty() and wave.pending.is_empty():
 		wave.active = false
 		money += 60
 		wave.preparation = 10
@@ -245,7 +277,15 @@ func tick(dt: float) -> void:
 			if directive_pending:
 				finish(true)
 				return
+		if duel_enabled and rival != null and wave.index < FINAL_WAVE:
+			var incoming: String = rival.tick(dt,wave.index)
+			if rival.hp <= 0:
+				finish(true)
+				return
+			if incoming in ["I","B","D","T"]:
+				add_enemy(incoming)
 		spawn(dt)
+		update_detection()
 	elif wave.index > 0:
 		wave.preparation -= dt
 		if wave.preparation <= 0.000001:
@@ -304,8 +344,9 @@ func order(c: Dictionary, voice := false) -> void:
 	queue_redraw()
 
 func execute(c: Dictionary) -> String:
+	update_detection()
 	var tower: Tower = towers.get(selected)
-	if wave.index == 8 and c.action != "ability":
+	if wave.index == FINAL_WAVE and c.action != "ability":
 		return "закупка закрыта"
 	match c.action:
 		"build":
@@ -346,10 +387,10 @@ func execute(c: Dictionary) -> String:
 				if impact.distance_to(e.position) > blast:
 					continue
 				if id == "emp_flare":
-					if e.kind != "I":
+					if e.base_kind != "I":
 						e.frozen = 5
 				elif id == "airstrike" or not e.air:
-					e.hp -= data[1]
+					e.hit(data[1])
 	return ""
 
 func clear_skills() -> void:
@@ -361,6 +402,7 @@ func clear_skills() -> void:
 		e.marked = 0
 
 func activate_skill(slot_id: String, from_voice: bool) -> void:
+	update_detection()
 	var t: Tower = towers.get(slot_id)
 	if paused or ended or not wave.active or phase == "last_directive":
 		message = "Нужна активная волна"
@@ -391,7 +433,8 @@ func attack_nearest(enemy: Enemy) -> void:
 			distance = d
 	if nearest:
 		enemy.attacked = true
-		nearest.damage({"I":2,"B":6,"T":12,"D":3}[enemy.kind])
+		nearest.damage({"I":2,"B":6,"T":12,"D":3,"S":2,"H":9,"C":3}[enemy.kind])
+		enemy_shot.emit(enemy.position,nearest.position)
 
 func cancel_sale() -> void:
 	pending_sale = null
@@ -407,7 +450,7 @@ func maintenance(action: String, slot_id: String) -> void:
 		cancel_sale()
 		if action == "cancel":
 			message = "Снос отменён"
-		elif wave.index < 8 and towers.get(selected) == target:
+		elif wave.index < FINAL_WAVE and towers.get(selected) == target:
 			money += target.refund()
 			towers.erase(selected)
 			target.free()
@@ -420,7 +463,7 @@ func maintenance(action: String, slot_id: String) -> void:
 	if not t:
 		message = "Позиция пуста"
 	elif action == "demolish":
-		if wave.index == 8:
+		if wave.index == FINAL_WAVE:
 			message = "В финале снос закрыт"
 		elif not pending_sale:
 			pending_sale = t
@@ -428,7 +471,7 @@ func maintenance(action: String, slot_id: String) -> void:
 			message = "Подтвердите снос"
 	else:
 		cancel_sale()
-		var cost := 0 if wave.index == 8 else t.repair_price()
+		var cost := 0 if wave.index == FINAL_WAVE else t.repair_price()
 		if t.integrity == t.capacity():
 			message = "Ремонт не требуется"
 		elif t.repair_wait > 0.000001:
@@ -438,6 +481,48 @@ func maintenance(action: String, slot_id: String) -> void:
 		else:
 			money -= cost
 			t.integrity = t.capacity()
-			t.repair_wait = 12.0 if wave.index == 8 else 0.0
+			t.repair_wait = 12.0 if wave.index == FINAL_WAVE else 0.0
 			t.queue_redraw()
 			message = "Позиция восстановлена"
+
+func update_detection() -> void:
+	for e: Enemy in units:
+		if e.marked > 0 and (not is_instance_valid(e.mark_source) or e.mark_source.integrity == 0):
+			e.marked = 0
+		if e.kind != "C":
+			continue
+		e.detected = false
+		for t: Tower in towers.values():
+			if t.kind == "radar_tower" and t.integrity > 0 and t.position.distance_to(e.position) <= t.radius:
+				e.detected = true
+				break
+
+func choose_branch(slot_id: String, branch_id: String) -> bool:
+	var t: Tower = towers.get(slot_id)
+	if paused or ended or wave.index >= FINAL_WAVE or not t or t.integrity == 0:
+		message = "Специализация недоступна"
+		return false
+	if t.profile.level < 1 or t.branch != "" or branch_id not in ["power","speed"]:
+		message = "Выбор один раз с уровня 1"
+		return false
+	t.branch = branch_id
+	if t.kind == "radar_tower" and branch_id == "speed":
+		t.radius = Tower.DATA[t.kind][3] * 1.25
+	update_detection()
+	message = NAMES[slot_id] + " · " + ("Мощность" if branch_id == "power" else "Скорость")
+	return true
+
+func send_unit(code: String) -> bool:
+	if not duel_enabled or rival == null or paused or ended or not wave.active or wave.index >= FINAL_WAVE:
+		message = "Отправка недоступна"
+		return false
+	if code not in ["I","B","D","T"] or not rival.COST.has(code):
+		return false
+	var cost: int = rival.COST[code]
+	if money < cost:
+		message = "Не хватает кредитов"
+		return false
+	money -= cost
+	rival.receive(code)
+	message = "Отряд отправлен · " + code
+	return true

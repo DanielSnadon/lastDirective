@@ -1,12 +1,16 @@
 extends Node2D
 
 const Enemy := preload("enemy.gd")
+var branch: String = ""
 const DATA := {
 	"mg_nest":[80,12,0.25,185], "mortar":[130,65,2.4,300],
 	"aa_gun":[100,24,0.4,250], "at_gun":[150,110,1.8,240],
-	"radar_tower":[90,0,0,270]
+	"radar_tower":[90,0,0,270],
+	"tesla":[145,32,1.05,205], "sniper":[160,125,2.1,390]
 }
 const SKILLS := {
+	"tesla":["Разряд",26,"До 6 целей · 150% каждой"],
+	"sniper":["Точный выстрел",25,"300% по сильнейшей цели"],
 	"mg_nest":["Шквал",24,"Двойной темп на 4 с"],
 	"mortar":["Заградительный огонь",30,"Три взрыва за 0,8 с"],
 	"aa_gun":["Перехват",22,"Удар по пяти дронам"],
@@ -76,7 +80,7 @@ func upgrade() -> void:
 
 func priority(e: Enemy) -> int:
 	if kind == "at_gun":
-		return "IBT".find(e.kind)
+		return "IBT".find(e.base_kind)
 	return int(e.air)
 
 func better(e: Enemy, old: Enemy) -> bool:
@@ -98,7 +102,7 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 		flash -= dt
 		queue_redraw()
 	if state == State.COOLDOWN:
-		cooldown -= dt * rate
+		cooldown -= dt * rate * (1.25 if branch == "speed" else 1.0)
 		if cooldown > 0.000001:
 			return
 		state = State.IDLE
@@ -108,7 +112,7 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 	state = State.ACQUIRE_TARGET
 	var target: Enemy
 	for e: Enemy in units:
-		if e.hp <= 0 or (e.air and kind != "aa_gun"):
+		if e.hp <= 0 or (e.air and kind not in ["aa_gun","tesla","sniper"]):
 			continue
 		if position.distance_to(e.position) <= radius and better(e, target):
 			target = e
@@ -120,7 +124,7 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 	var radar := 1.0
 	for ally: Node2D in towers:
 		if ally.integrity > 0 and ally.kind == "radar_tower" and position.distance_to(ally.position) <= ally.radius:
-			radar = maxf(radar, 1.2 + ally.profile.level * 0.1)
+			radar = maxf(radar, 1.2 + ally.profile.level * 0.1 + (0.15 if ally.branch == "power" else 0.0))
 	aim = target.position - position
 	flash = 0.09
 	queue_redraw()
@@ -129,7 +133,9 @@ func tick(dt: float, units: Array[Enemy], towers: Array, rate: float) -> void:
 			continue
 		var factor := 0.5 if kind == "aa_gun" and not e.air else 1.0
 		var armor := 0 if kind == "at_gun" else e.armor
-		e.hp -= maxi(1, roundi(DATA[kind][1] * factor * profile.power * radar * (1.2 if e.marked > 0 else 1.0) - armor))
+		deal(e,factor*radar,armor)
+	if kind == "tesla":
+		chain(units,target,3,radar*0.65)
 	cooldown += DATA[kind][2]
 	state = State.COOLDOWN
 
@@ -164,7 +170,7 @@ func _draw() -> void:
 			var offset := axis.orthogonal() * side
 			draw_line(offset,offset+axis*32,gold,4)
 	else:
-		draw_line(Vector2.ZERO,axis*(40 if kind == "at_gun" else 26),gold,{"mg_nest":4,"mortar":13,"at_gun":8}[kind])
+		draw_line(Vector2.ZERO,axis*(40 if kind == "at_gun" else 26),gold,{"mg_nest":4,"mortar":13,"at_gun":8,"tesla":9,"sniper":3}[kind])
 	draw_circle(Vector2.ZERO,6,Color("d9d4b8"))
 	for i: int in profile.level:
 		draw_rect(Rect2(-11+i*8,13,6,4),gold)
@@ -178,7 +184,7 @@ func activate(units: Array[Enemy]) -> bool:
 			continue
 		if kind in ["mg_nest","mortar"] and e.air:
 			continue
-		if kind == "at_gun" and e.kind not in ["T","B"]:
+		if kind == "at_gun" and e.base_kind not in ["T","B"]:
 			continue
 		candidates.append(e)
 	if candidates.is_empty():
@@ -186,6 +192,17 @@ func activate(units: Array[Enemy]) -> bool:
 	recharge = SKILLS[kind][1]
 	var target := candidates[0]
 	match kind:
+		"tesla":
+			for e: Enemy in candidates:
+				if better(e,target):
+					target = e
+			special_hit(target,1.5)
+			chain(units,target,6,1.5)
+		"sniper":
+			for e: Enemy in candidates:
+				if e.hp > target.hp:
+					target = e
+			special_hit(target,3.0)
 		"mg_nest": burst = 4
 		"mortar":
 			for e: Enemy in candidates:
@@ -208,11 +225,35 @@ func activate(units: Array[Enemy]) -> bool:
 		"radar_tower":
 			for e: Enemy in candidates:
 				e.marked = 6
+				e.mark_source = self
 	return true
 
 func special_hit(e: Enemy, factor: float) -> void:
 	var armor := 0 if kind == "at_gun" else e.armor
-	e.hp -= maxi(1,roundi(DATA[kind][1]*profile.power*factor*(1.2 if e.marked > 0 else 1.0)-armor))
+	deal(e,factor,armor)
+
+func deal(e: Enemy, factor: float, armor: int) -> void:
+	var power := profile.power * (1.25 if branch == "power" else 1.0)
+	e.hit(maxi(1,roundi(DATA[kind][1]*power*factor*(1.2 if e.marked > 0 else 1.0)-armor)))
+
+func chain(units: Array[Enemy], first: Enemy, limit: int, factor: float) -> void:
+	var visited: Array[Enemy] = [first]
+	var current := first
+	while visited.size() < limit:
+		var nearest: Enemy
+		var distance := 125.0
+		for e: Enemy in units:
+			if e.hp <= 0 or e in visited or position.distance_to(e.position) > radius:
+				continue
+			var d := current.position.distance_to(e.position)
+			if d <= distance:
+				distance = d
+				nearest = e
+		if not nearest:
+			break
+		visited.append(nearest)
+		special_hit(nearest,factor)
+		current = nearest
 
 func explode(units: Array[Enemy]) -> void:
 	aim = impact-position

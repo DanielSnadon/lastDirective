@@ -1,6 +1,6 @@
 extends Node
 
-const TOWERS := ["mg_nest", "mortar", "aa_gun", "at_gun", "radar_tower"]
+const TOWERS := ["mg_nest", "mortar", "aa_gun", "at_gun", "radar_tower", "tesla", "sniper"]
 const ABILITIES := ["airstrike", "artillery", "emp_flare"]
 
 enum Priority { IDLE, BRIEFING, REPLY, PHASE, OUTCOME }
@@ -143,11 +143,12 @@ func _on_map_changed(map_id: String) -> void:
 
 func _on_wave_briefing(index: int) -> void:
 	_crossfade(0.0)
-	if _ended or _priority != Priority.IDLE or index < 1 or index > 8:
+	if _ended or _priority != Priority.IDLE or index < 1 or index > 12:
 		return
-	if index == 1 and _map_id not in ["river", "port"]:
+	if (index >= 8 and index <= 11) or (index == 1 and _map_id not in ["river", "port"]):
+		_effect(preload("res://audio/dispatch/skill_ready.wav"))
 		return
-	_dispatch("brief_" + (_map_id if index == 1 else str(index)), Priority.BRIEFING)
+	_dispatch("brief_" + (_map_id if index == 1 else str(8 if index == 12 else index)), Priority.BRIEFING)
 
 
 func _on_wave_started(_index: int) -> void:
@@ -241,6 +242,9 @@ func _play_pending() -> void:
 		return
 	var key := _pending
 	_pending = ""
+	if key in ["tesla", "sniper"]:
+		_speak("res://audio/radio/mortar_b.ogg", Priority.REPLY) # Расчёт на месте!
+		return
 	if key.begins_with("urgent_"):
 		_dispatch(key, Priority.REPLY)
 		return

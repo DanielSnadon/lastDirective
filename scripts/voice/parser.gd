@@ -3,6 +3,12 @@ extends RefCounted
 # Normalized forms from docs/commands.md.
 const FORMS := {
 	"river": {
+		"моста": "bridge", "мосту": "bridge", "мостом": "bridge", "переправе": "bridge", "переправы": "bridge",
+		"мельницы": "mill", "мельнице": "mill", "мельничке": "mill",
+		"брода": "ford", "броду": "ford", "броде": "ford", "отмели": "ford",
+		"высоте": "hill", "высоты": "hill", "холма": "hill", "холме": "hill", "холму": "hill",
+		"склада": "depot", "складу": "depot", "складе": "depot", "базе": "depot", "базы": "depot",
+		"воротам": "gate", "воротах": "gate", "ворот": "gate", "въезда": "gate", "въезде": "gate", "въезду": "gate",
 		"мост": "bridge", "переправу": "bridge", "переправа": "bridge",
 		"мельница": "mill", "мельницу": "mill", "мельничку": "mill",
 		"брод": "ford", "отмель": "ford",
@@ -11,6 +17,12 @@ const FORMS := {
 		"ворота": "gate", "въезд": "gate",
 	},
 	"port": {
+		"причала": "pier", "причале": "pier", "причалу": "pier", "пирса": "pier", "пирсе": "pier", "пирсу": "pier",
+		"ангара": "hangar", "ангаре": "hangar", "ангару": "hangar", "навеса": "hangar", "навесу": "hangar",
+		"маяка": "beacon", "маяке": "beacon", "маяку": "beacon", "вышке": "beacon", "вышки": "beacon",
+		"крана": "crane", "кране": "crane", "крану": "crane", "подъемнике": "crane", "подъемника": "crane",
+		"дока": "dock", "доке": "dock", "доку": "dock", "эллинга": "dock", "эллинге": "dock",
+		"форта": "fort", "форту": "fort", "форте": "fort", "бастиона": "fort", "бастионе": "fort",
 		"причал": "pier", "пирс": "pier",
 		"ангар": "hangar", "навес": "hangar",
 		"маяк": "beacon", "вышку": "beacon", "вышка": "beacon",
@@ -19,6 +31,8 @@ const FORMS := {
 		"форт": "fort", "бастион": "fort",
 	},
 	"build": {
+		"тесла": "tesla", "теслу": "tesla", "башню тесла": "tesla", "катушку теслы": "tesla",
+		"снайпер": "sniper", "снайпера": "sniper", "снайперскую башню": "sniper",
 		"пулемет": "mg_nest", "пулеметное гнездо": "mg_nest",
 		"миномет": "mortar", "минометный расчет": "mortar",
 		"зенитку": "aa_gun", "зенитка": "aa_gun", "пво": "aa_gun",
@@ -26,21 +40,24 @@ const FORMS := {
 		"радар": "radar_tower", "рлс": "radar_tower",
 	},
 	"ability": {
+		"авиацией": "airstrike", "авиация": "airstrike", "авиаударом": "airstrike",
+		"артиллерия": "artillery", "артиллерией": "artillery", "залпом": "artillery",
+		"импульсом": "emp_flare",
 		"авиаудар": "airstrike", "авиацию": "airstrike",
 		"залп": "artillery", "артиллерию": "artillery",
 		"импульс": "emp_flare", "эми": "emp_flare",
 	},
 	"activate": {"активируй": ""},
-	"special": {"спецрежим": ""},
+	"special": {"спецрежим": "", "включи навык": "", "активируй навык": "", "включи спецрежим": "", "навык": ""},
 	"upgrade": {
-		"усиль": "", "улучши": "",
+		"прокачай": "", "усиль": "", "улучши": "",
 	},
 }
 
 var _separator := RegEx.create_from_string("[\\p{P}\\p{Z}\\s]+")
 
 
-const DIRECTIVES := ["огонь по своим координатам", "вызываю огонь на себя"]
+const DIRECTIVES := ["огонь по своим координатам", "вызываю огонь на себя", "вызываю огонь на свои координаты", "огонь на себя", "огонь по моим координатам"]
 
 
 func normalize(raw: String) -> String:
@@ -49,6 +66,7 @@ func normalize(raw: String) -> String:
 
 # Maintenance never enters the approximate order matcher.
 func maintenance(phrase: String, map_id: String) -> Dictionary:
+	map_id = vocabulary(map_id)
 	if map_id not in ["river", "port"]:
 		return {}
 	match phrase:
@@ -57,13 +75,13 @@ func maintenance(phrase: String, map_id: String) -> Dictionary:
 		"отмена":
 			return {"action": "cancel", "slot_id": ""}
 	var words := phrase.split(" ")
-	if words.size() != 2 or not FORMS[map_id].has(words[1]):
+	if words.size() < 2 or not FORMS[map_id].has(words[-1]):
 		return {}
-	var slot: String = FORMS[map_id][words[1]]
-	match words[0]:
-		"почини", "ремонт", "отремонтируй":
+	var slot: String = FORMS[map_id][words[-1]]
+	match phrase.left(phrase.rfind(" ")):
+		"почини", "ремонт", "отремонтируй", "подлатай", "почини башню на", "подлатай башню на":
 			return {"action": "repair", "slot_id": slot}
-		"снеси", "снести", "демонтируй":
+		"снеси", "снести", "демонтируй", "убери башню на", "снеси башню на", "демонтируй башню на":
 			return {"action": "demolish", "slot_id": slot}
 	return {}
 
@@ -75,7 +93,7 @@ func rally_count(phrase: String) -> int:
 	var count := 0
 	while index < words.size():
 		match words[index]:
-			"огонь", "держись", "держать":
+			"огонь", "держись", "держать", "держимся", "ура", "стойте", "выстоим":
 				index += 1
 			"не":
 				if index + 1 >= words.size() or words[index + 1] != "сдаваться":
@@ -91,7 +109,7 @@ func parse(raw: String, map_id: String, allow_short: bool = false) -> Dictionary
 	return parse_normalized(normalize(raw), map_id, allow_short)
 
 
-const WAVE_START := ["начатьволну", "запуститьволну", "следующаяволна", "начатьбой", "старт"]
+const WAVE_START := ["начатьволну", "запуститьволну", "следующаяволна", "начатьбой", "старт", "пускайволну", "начинаем", "вперед", "пустиволну"]
 
 
 func parse_normalized(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
@@ -102,9 +120,11 @@ func parse_normalized(phrase: String, map_id: String, allow_short: bool) -> Dict
 
 
 func resolve_order(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
+	map_id = vocabulary(map_id)
 	var compact := phrase.replace(" ", "")
-	if map_id in ["river", "port"] and compact.length() in range(5, 40):
-		var command := _match_order(compact, map_id, allow_short)
+	if map_id in ["river", "port"] and compact.length() in range(5, 64):
+		compact = _canonical_order(compact, map_id)
+		var command := _match_order(compact, map_id, allow_short) if not compact.is_empty() else {}
 		if not command.is_empty():
 			return command
 	print("Voice: неизвестная или неоднозначная команда")
@@ -144,7 +164,7 @@ func _match_order(text: String, map_id: String, allow_short: bool) -> Dictionary
 			var word := prefix.trim_suffix("на")
 			for action: String in ["upgrade", "build", "ability", "activate", "special"]:
 				var skill := action in ["activate", "special"]
-				if skill and (map_id != "river" or has_na != (action == "special")):
+				if skill and has_na != (action == "special"):
 					continue
 				if action == "upgrade" and has_na:
 					continue
@@ -184,3 +204,100 @@ func _distance(a: String, b: String) -> int:
 			row[j + 1] = mini(diagonal + edit, 1 + mini(above, row[j]))
 			diagonal = above
 	return row[b.length()]
+
+
+const TACTICS := {
+	"ускорь": ["speed", "2"], "быстрее": ["speed", "2"], "двойная скорость": ["speed", "2"],
+	"обычная скорость": ["speed", "1"], "замедли": ["speed", "1"],
+	"пауза": ["pause", ""], "стоп": ["pause", ""], "поставь на паузу": ["pause", ""],
+	"продолжить": ["resume", ""], "продолжай": ["resume", ""], "снять паузу": ["resume", ""],
+	"помощь": ["help", ""], "какие команды": ["help", ""], "покажи команды": ["help", ""],
+	"закрыть помощь": ["close_help", ""], "понятно": ["close_help", ""],
+	"начать заново": ["restart", ""], "перезапустить бой": ["restart", ""],
+	"вернуться в меню": ["menu", ""], "выйти в меню": ["menu", ""],
+}
+const TARGET_ACTIONS := {
+	"выбери": "select", "выбрать": "select", "выбери башню на": "select",
+	"смени цель на": "target", "сменить цель на": "target",
+	"мощность на": "branch_power", "выбери мощность на": "branch_power",
+	"скорострельность на": "branch_speed", "выбери скорострельность на": "branch_speed",
+}
+const UNITS := {"пехоту": "I", "бтр": "B", "дрон": "D", "танк": "T"}
+
+
+func vocabulary(map_id: String) -> String:
+	return "river" if map_id in ["canyon", "tundra", "marsh"] else map_id
+
+
+func tactical(phrase: String, map_id: String) -> Array:
+	if TACTICS.has(phrase):
+		return TACTICS[phrase]
+	var boundary := phrase.rfind(" ")
+	if boundary < 0:
+		return []
+	var verb := phrase.left(boundary)
+	var arg := phrase.substr(boundary + 1)
+	if verb in ["отправь", "пошли"] and UNITS.has(arg):
+		return ["send", UNITS[arg]]
+	var places := vocabulary(map_id)
+	if places in ["river", "port"] and TARGET_ACTIONS.has(verb) and FORMS[places].has(arg):
+		return [TARGET_ACTIONS[verb], FORMS[places][arg]]
+	return []
+
+
+const VERBS := {
+	"поставь": "build", "построй": "build", "ставь": "build", "установи": "build",
+	"вызови": "ability", "дай": "ability", "накрой": "ability", "нанеси": "ability",
+}
+const PREPOSITIONS := ["около", "возле", "на", "у", "к"]
+
+
+# Only remove a conversational wrapper if the remaining object and place
+# can form one order. Never search for an order inside arbitrary speech.
+func _canonical_order(text: String, places: String) -> String:
+	var family := ""
+	for verb: String in VERBS:
+		if text.begins_with(verb):
+			family = VERBS[verb]
+			text = text.substr(verb.length())
+			break
+	var lead := ""
+	for prep: String in PREPOSITIONS:
+		if text.begins_with(prep):
+			lead = prep
+			break
+	for slot: String in FORMS[places]:
+		if text.ends_with(slot):
+			var head := text.left(-slot.length())
+			for prep: String in PREPOSITIONS:
+				if not head.ends_with(prep):
+					continue
+				var obj := head.trim_suffix(prep)
+				if family == "" or _known_object(obj, family):
+					return obj + "на" + slot
+			if family != "":
+				return ""
+		if lead == "" and family != "ability":
+			continue
+		if text.begins_with(lead + slot):
+			var obj := text.substr(lead.length() + slot.length())
+			var required := family
+			if family == "":
+				for verb: String in VERBS:
+					if obj.begins_with(verb):
+						obj = obj.trim_prefix(verb)
+						required = VERBS[verb]
+						break
+			if _known_object(obj, required):
+				return obj + "на" + slot
+	return text if family == "" else ""
+
+
+func _known_object(word: String, family: String) -> bool:
+	for kind: String in ["build", "ability"]:
+		if family != "" and family != kind:
+			continue
+		for form: String in FORMS[kind]:
+			if word == form.replace(" ", ""):
+				return true
+	return false

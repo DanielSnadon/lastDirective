@@ -6,6 +6,7 @@ signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
 signal tower_skill_requested(slot_id: String, from_voice: bool)
 signal maintenance_requested(action: String, slot_id: String)
+signal tactical_requested(action: String, arg: String)
 signal start_wave_requested()
 signal rally_called()
 signal last_directive_requested()
@@ -326,6 +327,11 @@ func _dispatch(raw: String, spoken: bool) -> void:
 			last_directive_requested.emit()
 		return
 
+	var tactic := _parser.tactical(phrase, _map)
+	if not tactic.is_empty():
+		tactical_requested.emit(tactic[0], tactic[1])
+		return
+
 	var request := _parser.maintenance(phrase, _map)
 	if not request.is_empty():
 		maintenance_requested.emit(request.action, request.slot_id)
@@ -365,7 +371,7 @@ func _process(delta: float) -> void:
 	if _capture and _worker:
 		_observe_capture(_capture.get_pushed_frames(), delta)
 		var frames := _capture.get_buffer(_capture.get_frames_available())
-		if not frames.is_empty() and _map == "river":
+		if not frames.is_empty() and _parser.vocabulary(_map) in ["river", "port"]:
 			_worker.submit(frames, _generation)
 		var peak := 0.0
 		for sample: Vector2 in frames:

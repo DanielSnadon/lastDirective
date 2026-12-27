@@ -16,7 +16,7 @@
 
 3. Радиоподтверждения — зона Audio-агента. Voice-агент только распознаёт и парсит.
 
-4. Владение папками (строго не выходить за пределы своей зоны):
+4. В спринте 8 действуют [границы задач](tasks/README.md). В scripts/core/ файлы main.gd и ui_*.gd закреплены за 07, rival.gd за 04, остальные за 02. Базовые зоны:
    - 01 Team Lead:  docs/
    - 02 Gameplay:   scripts/core/, scenes/ и корневой project.godot для этапа 4
    - 03 Voice/STT:  scripts/voice/, addons/, tests/voice/
@@ -32,6 +32,7 @@
    - 03 Voice/STT:  папка ld-voice       | ветка agent/voice    | Agent-Voice <voice@lastdirective.local>
    - 04 Audio & QA: папка ld-audio       | ветка agent/audio    | Agent-AudioQA <audio@lastdirective.local>
    - 05 Art & Visual Designer: отдельная рабочая копия Codex 05 | ветка agent/art | Agent-Art <art@lastdirective.local>
+   - 07 UI: отдельная рабочая копия Codex 07 | ветка agent/ui | Agent-UI <ui@lastdirective.local>
    Формат команд:
    git add <файлы>
    git -c user.name="<Имя>" -c user.email="<почта>" commit -m "<тип>: <описание>"

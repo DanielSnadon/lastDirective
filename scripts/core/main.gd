@@ -22,6 +22,8 @@ var buttons := {}
 var hud := Control.new()
 const UIPresentation := preload("ui_presentation.gd")
 var ui := UIPresentation.new()
+const RadioPresentation := preload("radio_presentation.gd")
+var radio_presentation := RadioPresentation.new()
 const MapPresenter := preload("map_presenter.gd")
 const DossierSkin := preload("dossier_skin.gd")
 var map_presenter := MapPresenter.new()
@@ -175,6 +177,9 @@ func _ready() -> void:
 	wave_started.connect(practice_wave_started)
 	attach("Voice","res://scripts/voice/voice.gd")
 	attach("Radio","res://scripts/audio/radio.gd")
+	radio_presentation.name = "RadioPresentation"
+	add_child(radio_presentation)
+	radio_presentation.bind_source(get_node_or_null("Radio"),self)
 	diorama.change_map("river")
 	build_thumbnails()
 	ui.configure_home_cards(buttons)

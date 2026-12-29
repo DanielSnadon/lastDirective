@@ -1,6 +1,10 @@
 extends Node
 
 signal briefing_changed(text: String)
+## Emitted only for a real speech stream, not for queued narration.
+signal speech_changed(info: Dictionary)
+const Transcripts := preload("res://scripts/audio/radio_transcripts.gd")
+var _speech_info: Dictionary = {}
 const SETTINGS_PATH := "user://audio_settings.cfg"
 const DEFAULT_LEVELS := {"master":100.0,"music":100.0,"voice":100.0,"sfx":100.0,"mute":false}
 const LEVEL_BUSES := {"master":"Master","music":"Music","voice":"Voice","sfx":"SFX"}
@@ -27,6 +31,8 @@ var _phase := ""
 var _ended := false
 var _ending: Tween
 var _squelch := AudioStreamPlayer.new()
+var _carrier := AudioStreamPlayer.new()
+var _radio_open := AudioStreamPlayer.new()
 var _skill := AudioStreamPlayer.new()
 var _effects := AudioStreamPlayer.new()
 @export_range(-60.0, 0.0) var music_db: float = -14.0:
@@ -36,6 +42,9 @@ var _effects := AudioStreamPlayer.new()
 
 var _hq := AudioStreamPlayer.new()
 var _battle := AudioStreamPlayer.new()
+var _menu_mode := false
+var _hq_match_source: AudioStreamOggVorbis
+var _menu_source: AudioStreamOggVorbis
 var _fade: Tween
 var _blend := 0.0
 var _boost := 0.0
@@ -50,22 +59,29 @@ var _ducked := false
 
 
 func _ready() -> void:
-	for bus: String in ["Voice", "SFX", "Music", "Radio", "FinaleAlarm"]:
+	for bus: String in ["Voice", "SFX", "Music", "Radio", "Comms", "FinaleAlarm"]:
 		if AudioServer.get_bus_index(bus) >= 0:
 			continue
 		AudioServer.add_bus()
 		var index := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(index, bus)
-		AudioServer.set_bus_send(index, "Voice" if bus == "Radio" else "Master")
+		AudioServer.set_bus_send(index, "Voice" if bus in ["Radio","Comms"] else "Master")
 		if bus == "FinaleAlarm":
 			AudioServer.set_bus_send(index, &"Music")
-		elif bus == "Radio":
+		elif bus in ["Radio","Comms"]:
+			# Briefing and story speech receive the lighter transmission,
+			# short operator replies the narrower radio band. Keep consonants.
 			var high := AudioEffectHighPassFilter.new()
-			high.cutoff_hz = 300.0
+			high.cutoff_hz = 300.0 if bus == "Radio" else 185.0
 			var low := AudioEffectLowPassFilter.new()
-			low.cutoff_hz = 3400.0
+			low.cutoff_hz = 3400.0 if bus == "Radio" else 4600.0
+			var compression := AudioEffectCompressor.new()
+			compression.threshold = -23.0
+			compression.ratio = 3.0 if bus == "Radio" else 2.2
+			compression.gain = 1.5
 			AudioServer.add_bus_effect(index, high)
 			AudioServer.add_bus_effect(index, low)
+			AudioServer.add_bus_effect(index, compression)
 		elif bus == "SFX":
 			var duck := AudioEffectCompressor.new()
 			duck.sidechain = &"Voice"
@@ -74,10 +90,19 @@ func _ready() -> void:
 			AudioServer.add_bus_effect(index, duck)
 	_voice.bus = &"Radio"
 	_voice.finished.connect(_on_voice_finished)
-	_squelch.bus = &"SFX"
+	# These three short communication textures follow the speech mixer.
+	_squelch.bus = &"Voice"
 	_squelch.volume_db = -19.0
 	_squelch.stream = preload("res://audio/dispatch/squelch.ogg")
 	add_child(_squelch)
+	_carrier.bus = &"Comms"
+	_carrier.volume_db = -22.5
+	_carrier.stream = _loop_source(preload("res://audio/dispatch/radio_carrier.ogg"))
+	add_child(_carrier)
+	_radio_open.bus = &"Comms"
+	_radio_open.volume_db = -17.5
+	_radio_open.stream = preload("res://audio/dispatch/radio_open.ogg")
+	add_child(_radio_open)
 	add_child(_voice)
 	_alarm.bus = &"FinaleAlarm"
 	var loop := preload("res://audio/finale.ogg").duplicate() as AudioStreamOggVorbis
@@ -89,6 +114,8 @@ func _ready() -> void:
 	_skill.bus = &"SFX"
 	add_child(_skill)
 	_prepare_layer(_hq, preload("res://audio/score/hq.ogg"))
+	_hq_match_source = _hq.stream as AudioStreamOggVorbis
+	_menu_source = _loop_source(preload("res://audio/score/menu.ogg"))
 	_prepare_layer(_battle, preload("res://audio/score/battle.ogg"))
 	_load_audio_settings()
 
@@ -154,6 +181,7 @@ func _can_speak() -> bool:
 
 func _drop_voice() -> void:
 	_voice.stop()
+	_clear_speech()
 	_squelch.stop()
 	_previewing = false
 	_priority = Priority.IDLE
@@ -191,11 +219,43 @@ func _set_caption(value: String) -> void:
 		briefing_changed.emit(value)
 
 
-func _prepare_layer(player: AudioStreamPlayer, source: AudioStreamOggVorbis) -> void:
+## Actual audio-driven portrait/caption snapshot. Never includes queued clips.
+func get_speech_state() -> Dictionary:
+	if not _voice.playing or _speech_info.is_empty() or not _can_speak():
+		return {}
+	var info := _speech_info.duplicate()
+	info.position = clampf(_voice.get_playback_position(),0.0,float(info.seconds))
+	return info
+
+
+func _publish_speech(path: String) -> void:
+	var line: Array = Transcripts.LINES.get(path,["commander",""])
+	var id: String = line[0]
+	_speech_info = {
+		"speaker_id":id, "speaker":Transcripts.SPEAKERS.get(id,"Радиосвязь"),
+		"text":str(line[1]), "path":path, "seconds":_voice.stream.get_length()
+	}
+	speech_changed.emit(get_speech_state())
+
+
+func _clear_speech() -> void:
+	var had_line := not _speech_info.is_empty()
+	_speech_info = {}
+	_carrier.stop()
+	_radio_open.stop()
+	if had_line:
+		speech_changed.emit({})
+
+
+func _loop_source(source: AudioStreamOggVorbis) -> AudioStreamOggVorbis:
 	var loop := source.duplicate() as AudioStreamOggVorbis
 	loop.loop = true
+	return loop
+
+
+func _prepare_layer(player: AudioStreamPlayer, source: AudioStreamOggVorbis) -> void:
 	player.bus = &"Music"
-	player.stream = loop
+	player.stream = _loop_source(source)
 	add_child(player)
 
 
@@ -223,10 +283,16 @@ func _set_mix(t: float, start: float, target: float, initial_db: float, end_db: 
 
 
 func _on_menu_opened() -> void:
-	if _ended and _hq.playing:
+	if _ended and _menu_mode and _hq.playing:
+		# Don't restart the score while navigating the menu, but do cancel
+		# an unfinished preview when the menu is explicitly reopened.
+		if _voice.playing:
+			_drop_voice()
 		return
 	_stop_all()
 	_ended = true
+	_menu_mode = true
+	_hq.stream = _menu_source
 	_hq.process_mode = Node.PROCESS_MODE_ALWAYS
 	_mix_score()
 	_hq.play()
@@ -246,6 +312,7 @@ func _on_tower_skill_used(slot_id: String, _tower_type: String) -> void:
 
 func _on_map_changed(map_id: String) -> void:
 	_stop_all()
+	_hq.stream = _hq_match_source
 	_hq.process_mode = Node.PROCESS_MODE_INHERIT
 	_map_id = map_id
 	_ended = false
@@ -375,6 +442,7 @@ func _on_wave_started(_index: int) -> void:
 	_set_caption("")
 	if _priority == Priority.BRIEFING or _previewing:
 		_voice.stop()
+		_clear_speech()
 		_previewing = false
 		_play_pending()
 
@@ -416,18 +484,30 @@ func _speak(path: String, priority: Priority, clean: bool = false) -> void:
 		return
 	if not ResourceLoader.exists(path):
 		return
+	var river_path := "res://audio/river/" + path.get_file()
+	if _map_id == "river" and ResourceLoader.exists(river_path):
+		path = river_path
+	var stream := load(path) as AudioStream
+	if not stream:
+		return
+	var transmitting := not _speech_info.is_empty()
 	_previewing = false
 	_squelch.stop()
 	_voice.stop()
 	_priority = priority
-	_voice.bus = &"Voice" if clean else &"Radio"
-	var river_path := "res://audio/river/" + path.get_file()
-	if _map_id == "river" and ResourceLoader.exists(river_path):
-		path = river_path
-	_voice.stream = load(path) as AudioStream
+	_voice.bus = &"Comms" if clean else &"Radio"
+	_voice.stream = stream
 	if not _ended:
 		_duck_alarm(true)
 	_voice.play()
+	if _voice.playing:
+		if not _carrier.playing:
+			_carrier.play()
+		if not transmitting:
+			_radio_open.play()
+		_publish_speech(path)
+	else:
+		_clear_speech()
 
 
 func _effect(sound: AudioStream) -> void:
@@ -475,14 +555,19 @@ func _on_voice_finished() -> void:
 		return
 	if not _ended and _pending.is_empty() and _voice.bus == &"Radio":
 		_squelch.play()
+	if _pending.is_empty() or _ended:
+		_clear_speech()
 	_play_pending()
 
 
 func _play_pending() -> void:
 	_priority = Priority.IDLE
 	if _ended:
+		_clear_speech()
 		return
 	if _pending.is_empty():
+		if not _voice.playing:
+			_clear_speech()
 		_duck_alarm(_phase == "last_directive")
 		return
 	var key := _pending
@@ -560,6 +645,7 @@ func _stop_all() -> void:
 		_fade.kill()
 	_hq.stop()
 	_battle.stop()
+	_menu_mode = false
 	_blend = 0.0
 	_boost = 0.0
 	if _ending:
@@ -579,6 +665,7 @@ func _stop_all() -> void:
 	_set_caption("")
 	_next_b.clear()
 	_voice.stop()
+	_clear_speech()
 	if _rise:
 		_rise.kill()
 	_alarm.stop()

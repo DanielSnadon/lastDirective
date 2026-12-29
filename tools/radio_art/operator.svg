@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+<title>Original fictional radio operator portrait</title>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#345e67"/><stop offset="1" stop-color="#12272e"/></linearGradient><linearGradient id="skin"><stop stop-color="#e2bb99"/><stop offset=".55" stop-color="#c1967c"/><stop offset="1" stop-color="#876b66"/></linearGradient><linearGradient id="j" x2="1" y2="1"><stop stop-color="#526a73"/><stop offset="1" stop-color="#263b40"/></linearGradient><pattern id="scan" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 0h6" stroke="#83c5c6" stroke-opacity=".13"/></pattern></defs>
+<path d="M0 0h192v192H0z" fill="url(#bg)"/><path d="M0 0h192v192H0z" fill="url(#scan)"/>
+<g fill="none" stroke="#c2ded4" stroke-opacity=".2"><path d="M8 52h176M8 139h176M36 8v176m121-176v176"/><circle cx="99" cy="82" r="66"/></g>
+<path d="M0 192v-18l31-26 41-9 27-6 30 9 33 9 28 29v12z" fill="#152b33" stroke="#12232b" stroke-width="4"/>
+<path d="M6 192v-16l32-23 36-9 25-7 29 10 32 9 26 25v11z" fill="url(#j)"/>
+<path d="M79 116l-3 24 21 15 26-15-6-27z" fill="#9e7664" stroke="#534846" stroke-width="3"/>
+<path d="M69 142l28 15 32-14 15 15-15 19-32-14-28 15-19-18z" fill="#384e53" stroke="#142a30" stroke-width="3"/>
+<path d="M44 68l4-29 22-20 15-5 28 4 25 16 11 33-1 34-18 22-22 15-23-6-24-14-14-26z" fill="#263337" stroke="#17282e" stroke-width="3"/>
+<path d="M52 79q-19-6-15 14 1 11 18 16l8-10zM145 77q13-7 13 8 0 14-15 22l-5-10z" fill="#ab8371" stroke="#634f50" stroke-width="2.5"/>
+<path d="M62 46l17-18 30 1 25 15 8 24-1 32-14 24-18 11-27-8-18-19-10-30z" fill="url(#skin)" stroke="#75564d" stroke-width="2.5"/>
+<path d="M53 62l4-25 16-18 15-2 10 3 9-4 28 12 11 29-8 16-6-19-14-5-5-16-18 9-9 9-16-1z" fill="#303f43" stroke="#192b31" stroke-width="2.5"/>
+<path d="M53 60l17-22 18-10 13-1M111 23l14 7 11 15" fill="none" stroke="#879a95" stroke-opacity=".63" stroke-width="2.6"/>
+<path d="M126 54l12 15 0 25-13 22-10 10-12 7 10 0 14-8 12-20 3-23-5-21z" fill="#776660" opacity=".7"/>
+<path d="M64 78l6 18 9 18 11 10 16 7-21-6-19-16-7-21z" fill="#8f6d63" opacity=".58"/>
+<path d="M68 73q11-6 24 1m18-1q12-6 23 0" stroke="#53463f" stroke-width="3" fill="none" stroke-linecap="round"/>
+<g fill="#4a8f93" fill-opacity=".26" stroke="#2b4146" stroke-width="3"><rect x="63" y="77" width="34" height="20" rx="6"/><rect x="106" y="77" width="32" height="20" rx="6"/><path d="M97 83q5-4 9 0" stroke-width="2"/></g>
+<path d="M65 82l29-3m14 4 28-3" stroke="#f0ebc9" stroke-opacity=".75" stroke-width="1.4"/>
+<path d="M75 85h10m28 0h10" stroke="#3b3637" stroke-width="3" stroke-linecap="round"/>
+<circle cx="80" cy="85" r="3" fill="#294748"/><circle cx="118" cy="85" r="3" fill="#294748"/>
+<path d="M101 80l-6 22 8 5 7-3" fill="none" stroke="#865e56" stroke-width="2"/>
+<path d="M87 116q11-6 24 0l6-2m-26 6q12 4 20 0" stroke="#70554f" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M48 75C32 45 63 13 97 14c35 1 63 30 54 62" fill="none" stroke="#172e39" stroke-width="11"/>
+<path d="M48 73C36 44 66 18 99 19c31 1 51 24 49 51" fill="none" stroke="#94bfbd" stroke-width="4"/>
+<path d="M39 70h15l4 15-3 19-14 6-7-7V79zM148 70h11l7 12-1 20-12 7-7-4z" fill="#233e46" stroke="#91b9b8" stroke-width="2"/>
+<path d="M43 81v17m114-18v17" stroke="#648c90" stroke-width="4"/>
+<path d="M48 104l13 16 30 4" stroke="#20373f" stroke-width="6" fill="none" stroke-linecap="round"/>
+<rect x="85" y="118" width="15" height="9" rx="3" fill="#83b5b1" stroke="#263f44" stroke-width="2"/>
+<g fill="none" stroke="#92b5b3"><path d="M38 157l-14 15 3 19m128-33 11 13-2 21M97 164v28" opacity=".65"/><path d="M9 34V9h25m149 25V9h-25M9 159v24h25m149-24v24h-25" stroke-width="2" opacity=".65"/></g>
+<path d="M38 176h17v6H38z" fill="#79aca7"/><path d="M135 173h19v12h-19z" fill="#1b383b" stroke="#8ab2ab"/>
+</svg>

@@ -94,7 +94,9 @@ func run() -> void:
 	var slurred := ["пулемёт на мост","пулемёт на пост","пуле мет на пост","пулемётнамост","пулеметнапост",
 		"пулемет мост","пулемет пост","поставьпулемётнапост","напостпулемёт","напостпоставьпулемет",
 		"мне нужен пулемет на пост","мне бы пулемёт на мост","ну короче пожалуйста пулемёт на пост",
-		"пулимет на мост","полемет на мост","пулемёт, на мосту"]
+		"пулимет на мост","полемет на мост","пулемёт, на мосту",
+		# Actual T-one finalized outputs on synthetic 48 kHz Piper speech.
+		"полимет на мост","ну пожалуйста поставь кулемент на мост","на мост пулемет"]
 	for phrase: String in slurred:
 		var accepted := parser.parse_utterance(phrase,"river")
 		check(keys(accepted) == ["build:bridge:mg_nest"],"Slurred: "+phrase)
@@ -105,9 +107,61 @@ func run() -> void:
 	for phrase: String in ["пост","напост","на мост","пулемёт","непулемётнамост","непоставьпулемётнамост",
 		"поставьнепулемётнамост","пулемет намост и пост","пулемёт напост и брод","пулемёт у поста и у склада",
 		"Мне нравится пулемёт на посту","Каньон. Все посты на связи.","Пост подготовлен.","Вид на пост",
-		"Пулемёт на посту хорошо работает","я видел пулемёт на посту","я не хочу пулемёт на мост"]:
+		"Пулемёт на посту хорошо работает","я видел пулемёт на посту","я не хочу пулемёт на мост",
+		"вэлементно мост потом покажи карту","вот подготовлен"]:
 		check(parser.parse_utterance(phrase,"river",false).is_empty(),"Slurred reject: "+phrase)
 		check(parser.parse_utterance(phrase,"river",true).is_empty(),"Slurred combat reject: "+phrase)
+	# Sound-equivalent spelling can differ at several characters (voicing,
+	# reduced vowels, sibilants and merged words). Only one uniquely resolved
+	# role in a literal, bounded clause; complete benign UI phrases separately.
+	var sounds := [
+		["зинидка на мост",["build:bridge:aa_gun"]],
+		["синидку на мост",["build:bridge:aa_gun"]],
+		["знайбир на склад",["build:depot:sniper"]],
+		["миномёд на холм",["build:hill:mortar"]],
+		["пужку на брод",["build:ford:at_gun"]],
+		["родор на холм",["build:hill:radar_tower"]],
+		["дезла на мост",["build:bridge:tesla"]],
+		["пэ вэ о на мост",["build:bridge:aa_gun"]],
+		["эр эл эс на склад",["build:depot:radar_tower"]],
+		["пулемёт на мазд",["build:bridge:mg_nest"]],
+		["радар на склат",["build:depot:radar_tower"]],
+		["зенитка на брад",["build:ford:aa_gun"]],
+		["пастафь пулемёт на мост",["build:bridge:mg_nest"]],
+		["пастафьпулемётнамост",["build:bridge:mg_nest"]],
+		["пулемёт на мост пастафь",["build:bridge:mg_nest"]],
+		["на мост пастафь пулемёт",["build:bridge:mg_nest"]],
+		["зинидканамост",["build:bridge:aa_gun"]],
+		["пулемётнамазд",["build:bridge:mg_nest"]],
+		["прагачай мост",["upgrade:bridge:"]],
+		["улутшы мост",["upgrade:bridge:"]],
+		["агдифируй мост",["skill:bridge:"]],
+		["вибири мост",["select:bridge"]],
+		["миномед на мост потом прагачай его",["build:bridge:mortar","upgrade:bridge:"]],
+		["пакажи карту фрага",["rival_map:show"]],
+		["начни фалну",["wave"]],
+		["пакажи справку",["help:"]],
+		["самидли игру",["speed:1"]]
+	]
+	for item: Array in sounds:
+		check(keys(parser.parse_utterance(item[0],"river")) == item[1],"Phonetic: "+item[0])
+	var port_sound := [["радар на фард",["build:fort:radar_tower"]],["пулемёт на бричал",["build:pier:mg_nest"]]]
+	for item: Array in port_sound:
+		check(keys(parser.parse_utterance(item[0],"port")) == item[1],"Phonetic port: "+item[0])
+		check(parser.parse_utterance(item[0],"river").is_empty(),"Foreign sound location: "+item[0])
+	var acoustic := parser.parse_utterance("синидку на мост","river")
+	check(acoustic.size() == 1 and acoustic[0].get("correction","").contains("синидку"),"visible acoustic correction")
+	for phrase: String in ["зинидка","мазд","пастафь","зинидка на мазд","пастафь зинидку на мост","пастафь пулемёт на мазд",
+		"непастафьпулемётнамост","непастафь пулемет на мост","пастафьнепулемётнамост","не зинидка на мост","пулемёт на немазд",
+		"пулемёт на мост или склат","пулемёт на мост и склат","пулемёт на мост и намазд","зинидка на мост работает",
+		"вижу зинидку на мосту","сказал пастафь пулемёт на мост","сейчас на мосту зинидка красивая","пулемёт на мосту исправен",
+		"полимер та поезд","пастафь радар","пастафь зинидку","поставь зинидку на мазд","пулемёт намост и брот",
+		"снис мост","подтвердии снос","улутшы мазд","не начни фалну","фалну","пакажи карту фрага или свою",
+		"пакажи карту фрага выглядит странно","говорили начни фалну"]:
+		check(parser.parse_utterance(phrase,"river",false).is_empty(),"Phonetic reject: "+phrase)
+		check(parser.parse_utterance(phrase,"river",true).is_empty(),"Phonetic combat reject: "+phrase)
+	var sound_parser := preload("res://scripts/voice/free_speech.gd").new(parser)
+	check(sound_parser._sound_unique("пастафь",{"поставь":"one","паставь":"other"}) == "","colliding sound candidates must not choose an arbitrary winner")
 	# If the radio-captions update is present, also verify the exact lines
 	# the fictional announcer can emit (both map vocabularies, both phases).
 	if ResourceLoader.exists("res://scripts/audio/radio_transcripts.gd"):
@@ -233,6 +287,16 @@ func run() -> void:
 	voice._pending_until = Time.get_ticks_msec()-1
 	voice._on_final(1.0,"пулемёт",voice._generation)
 	check(events == ["speech:none::","speech:none::"],"expired reverse fragment")
+	events.clear()
+	voice._on_map_changed("river")
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	voice._on_final(1.0,"на мазд",voice._generation)
+	check(events == ["speech:none::","speech:build:bridge:mg_nest"] and voice.last_interpretation.contains("мазд"),"literal object permits one phonetic split position")
+	events.clear()
+	voice._on_final(1.0,"на мазд",voice._generation)
+	check(events == ["speech:none::"] and voice.last_interpretation.begins_with("Распознал позицию"),"fuzzy location alone still waits")
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	check(events == ["speech:none::","speech:build:bridge:mg_nest"],"fuzzy location joins exact forthcoming object")
 	voice._on_map_changed("port")
 	events.clear()
 	voice._on_final(1.0,"напост",voice._generation)

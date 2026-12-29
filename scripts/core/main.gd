@@ -148,7 +148,7 @@ func _ready() -> void:
 			style.border_color = GOLD
 			style.set_corner_radius_all(8)
 	button("menu","Вернуться в меню",480,470,320,open_menu)
-	button("audio_pause","Настройки звука",815,470,320,open_audio_settings)
+	button("audio_pause","Звук и голос",815,470,320,open_audio_settings)
 	button("support","Поддержать · Пробел",755,8,202,rally)
 	buttons.support.add_theme_font_size_override("font_size",16)
 	button("skill","Навык",1300,699,280,func() -> void: activate_skill(selected,false))
@@ -330,7 +330,7 @@ func create_campaign_menu_buttons() -> void:
 	button("mnav_campaign","Кампания",380,112,208,open_menu_page.bind("campaign"))
 	button("mnav_quick","Быстрый бой",602,112,208,open_menu_page.bind("quick"))
 	button("mnav_training","Полигон",824,112,208,open_menu_page.bind("training"))
-	button("mnav_sound","Настройки звука",1046,112,208,func() -> void:
+	button("mnav_sound","Звук и голос",1046,112,208,func() -> void:
 		if has_method("open_audio_settings"):
 			call("open_audio_settings"))
 	button("mnav_difficulty","Сложность",1268,112,188,open_difficulty_menu)
@@ -851,7 +851,8 @@ func open_audio_settings() -> void:
 	if is_instance_valid(audio_dialog):
 		audio_dialog.queue_free()
 	audio_dialog = AcceptDialog.new()
-	var panel := configure_dialog(audio_dialog,"Настройки звука","Готово",Vector2i(530,350))
+	var panel := configure_dialog(audio_dialog,"Настройки звука и голоса","Готово",Vector2i(580,475))
+	append_voice_backend_settings(panel)
 	var radio := get_node_or_null("Radio")
 	if not radio or not radio.has_method("get_audio_settings"):
 		var unavailable := Label.new()
@@ -898,7 +899,52 @@ func open_audio_settings() -> void:
 		description.text = "Изменения применяются сразу и сохраняются автоматически."
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		panel.add_child(description)
-	audio_dialog.popup_centered(bounded_dialog_size(Vector2i(530,350)))
+	audio_dialog.popup_centered(bounded_dialog_size(Vector2i(580,475)))
+
+func append_voice_backend_settings(panel: VBoxContainer) -> void:
+	var module := get_node_or_null("Voice")
+	if not module or not module.has_method("get_backend_options") or not module.has_method("set_backend_preference"):
+		return
+	var separator := HSeparator.new()
+	panel.add_child(separator)
+	var title := Label.new()
+	title.text = "Локальное распознавание речи"
+	title.add_theme_color_override("font_color",GOLD)
+	panel.add_child(title)
+	var selector := OptionButton.new()
+	selector.name = "speech_backend"
+	selector.fit_to_longest_item = false
+	panel.add_child(selector)
+	var hint_label := Label.new()
+	hint_label.name = "speech_backend_hint"
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(hint_label)
+	var options: Array = module.call("get_backend_options")
+	for info: Dictionary in options:
+		var index := selector.item_count
+		var available := bool(info.get("available",false))
+		selector.add_item(str(info.get("label",info.get("id","Модель")))+("" if available else " · недоступна"))
+		selector.set_item_metadata(index,str(info.get("id","")))
+		selector.set_item_disabled(index,not available)
+		selector.get_popup().set_item_tooltip(index,str(info.get("reason","")))
+		if bool(info.get("selected",false)):
+			selector.select(index)
+			hint_label.text = str(info.get("reason",""))
+	var tip := Label.new()
+	tip.text = "Выбор сохранится и применится при следующем включении F3. Игра не скачивает модели и не запускает микрофон из настроек."
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(tip)
+	selector.item_selected.connect(func(index: int) -> void:
+		var id := str(selector.get_item_metadata(index))
+		if bool(module.call("set_backend_preference",id)):
+			hint_label.text = "Сохранено. Модель будет выбрана при следующем запуске микрофона."
+		else:
+			hint_label.text = "Модель недоступна. Сохранён предыдущий выбор."
+			for row: Dictionary in module.call("get_backend_options"):
+				if bool(row.get("selected",false)):
+					for i: int in selector.item_count:
+						if selector.get_item_metadata(i) == row.get("id"):
+							selector.select(i))
 
 func resize() -> void:
 	var space := get_viewport_rect().size

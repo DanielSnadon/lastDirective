@@ -24,12 +24,12 @@ const TARGET_VERBS := {
 	"путь шквал":"branch_speed","путь иней":"branch_speed","путь рой":"branch_speed","путь купол":"branch_speed","путь полюс":"branch_speed","путь эхо":"branch_speed",
 }
 const OBJECT_ALIASES := {
-	"элитка":"aa_gun","элитку":"aa_gun","ракетка":"aa_gun","ракетку":"aa_gun",
+	"элитка":"aa_gun","элитку":"aa_gun","ракетка":"aa_gun","ракетку":"aa_gun","пэ вэ о":"aa_gun","п ве о":"aa_gun",
 	"зенит":"aa_gun","зенитную":"aa_gun","зенитная":"aa_gun","зенитную установку":"aa_gun","зенитную башню":"aa_gun","зенитная установка":"aa_gun","зенитная башня":"aa_gun","зенитную турель":"aa_gun","зенитный расчет":"aa_gun","башню пво":"aa_gun","пвошку":"aa_gun","пвошка":"aa_gun","зениточка":"aa_gun","зениточку":"aa_gun",
 	"пулеметку":"mg_nest","пулимет":"mg_nest","полемет":"mg_nest","пулимету":"mg_nest","пулеметную башню":"mg_nest","пулеметчик":"mg_nest","пулеметчика":"mg_nest","пулеметное укрепление":"mg_nest","пулеметную турель":"mg_nest","пулеметную позицию":"mg_nest","пулеметную точку":"mg_nest",
 	"минометчик":"mortar","минометчика":"mortar","минометную башню":"mortar","минометную установку":"mortar","минометную позицию":"mortar",
 	"противотанковая пушка":"at_gun","противотанковая":"at_gun","противотанковую":"at_gun","башню с пушкой":"at_gun","пушечную башню":"at_gun","пушечную турель":"at_gun","противотанковое орудие":"at_gun",
-	"радиолокатор":"radar_tower","радиолокационную башню":"radar_tower","катушку":"tesla","катушка":"tesla","радарную башню":"radar_tower","башню радара":"radar_tower","радарную установку":"radar_tower","катушка теслы":"tesla","теслу башню":"tesla","тесла башню":"tesla","электробашню":"tesla",
+	"эр эл эс":"radar_tower","р эл эс":"radar_tower","радиолокатор":"radar_tower","радиолокационную башню":"radar_tower","катушку":"tesla","катушка":"tesla","радарную башню":"radar_tower","башню радара":"radar_tower","радарную установку":"radar_tower","катушка теслы":"tesla","теслу башню":"tesla","тесла башню":"tesla","электробашню":"tesla",
 	"снайперку":"sniper","снайперка":"sniper","снайперскую":"sniper","башню снайпера":"sniper","снайперскую позицию":"sniper","снайперскую вышку":"sniper"
 }
 const ABILITY_ALIASES := {"авиа":"airstrike","авианалет":"airstrike","артобстрел":"artillery","электроимпульс":"emp_flare"}
@@ -61,6 +61,23 @@ const PLACE_ALIASES := {
 # name or a valid standalone command, only a correction inside a bounded
 # object/location clause (and a short, explicit voice continuation).
 const HEARD_PLACES := {"river":{"пост":"bridge","поста":"bridge","посту":"bridge","посте":"bridge","постом":"bridge"},"port":{}}
+# A small Russian acoustic spelling approximation for the game's bounded
+# vocabulary, not a general speech recognizer. Consonant devoicing/voicing,
+# adjacent sibilants, reduced vowels, soft/hard signs and repeats account
+# for several simultaneous spelling differences from one spoken word.
+const SOUND_FOLD := {"б":"п","в":"ф","г":"к","д":"т","ж":"ш","з":"с","ч":"ш","щ":"ш","о":"а","я":"а","е":"и","э":"и","ы":"и","ю":"у"}
+# Only full, benign game/UI phrases are eligible here. No fuzzy restart,
+# menu, demolition, confirmation, support or final-directive phrases.
+const SOUND_UI := {
+	"покажи карту противника":"rival_map:show","покажи карту врага":"rival_map:show","открой карту соперника":"rival_map:show",
+	"покажи мою карту":"rival_map:hide","верни свою карту":"rival_map:hide","переключи карту":"rival_map:toggle",
+	"открой приказы":"orders_tab:show","закрой приказы":"orders_tab:hide","открой вкладку отрядов":"orders_tab:show",
+	"покажи справку":"help:","закрой справку":"close_help:","начни волну":"wave:","запусти волну":"wave:","начать волну":"wave:",
+	"поставь на паузу":"pause:","продолжай игру":"resume:","ускорь игру":"speed:2","замедли игру":"speed:1"
+}
+const CYRILLIC := "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+const SOUND_VOWELS := "аиу"
+static var _sound_tables := {}
 const REQUEST_LEADS := ["мне нужен","мне нужна","мне нужно","мне бы","мне хотелось","я хочу","хочу","нужен","нужна","можно","я бы хотел","я бы хотела","дайте мне"]
 const NAMED_BRANCHES := {
 	"импульс":"branch_power","импульса":"branch_power","метеор":"branch_power","метеора":"branch_power","призма":"branch_power","призму":"branch_power","призмы":"branch_power","титан":"branch_power","титана":"branch_power","маяк":"branch_power","маяка":"branch_power","молния":"branch_power","молнию":"branch_power","молнии":"branch_power","фокус":"branch_power","фокуса":"branch_power",
@@ -270,8 +287,15 @@ func _anchor_starts(value: String) -> bool:
 	# Do not match arbitrary occurrences of the letters inside real words.
 	for forms: Dictionary in [BUILD_VERBS,TARGET_VERBS,_p.FORMS["build"],_p.FORMS["ability"],OBJECT_ALIASES,ABILITY_ALIASES,_p.FORMS["river"],_p.FORMS["port"],HEARD_PLACES["river"]]:
 		for form: String in forms:
-			if value.begins_with(form.replace(" ","")):
+			var compact_form := form.replace(" ", "")
+			if value.begins_with(compact_form):
 				return true
+			# Glued «непастафь…» must not become a corrected affirmative.
+			var reference := _sound_key(compact_form)
+			if reference != "":
+				for size: int in range(maxi(4,compact_form.length()-1),mini(value.length(),compact_form.length()+1)+1):
+					if _sound_key(value.left(size)) == reference:
+						return true
 	return false
 
 
@@ -302,12 +326,17 @@ func _orphan(words: PackedStringArray) -> bool:
 	for word: String in words:
 		if _p.FORMS["river"].has(word) or _p.FORMS["port"].has(word) or word in ["волна","волну","бой","старт","приказы","навык","умение","команда","команды","башню","башня","башни","башне","позицию","позиции","меню","справка","справку","помощь","карта","карты","карту","отряды","отрядов"] or _p.FORMS["build"].has(word) or _p.FORMS["ability"].has(word) or PLACE_ALIASES["river"].has(word) or PLACE_ALIASES["port"].has(word) or OBJECT_ALIASES.has(word) or ABILITY_ALIASES.has(word) or BUILD_VERBS.has(word) or TARGET_VERBS.has(word) or word in SEND_VERBS or UNIT_FORMS.has(word) or HEARD_PLACES.get(_map,{}).has(word):
 			return true
+		# A sound-alike location/object/action left over is an ambiguity too,
+		# e.g. «пулемёт на мост и склат», not a disposable filler.
+		for forms: Dictionary in [_p.FORMS["river"],_p.FORMS["port"],_p.FORMS["build"],_p.FORMS["ability"],BUILD_VERBS,TARGET_VERBS]:
+			if not _sound_candidates(word, forms).is_empty():
+				return true
 		# An unresolved glued «намост» is still game vocabulary. Do not
 		# silently execute the other half of an ambiguous instruction.
 		for prep: String in PREPS:
 			if word.begins_with(prep) and word.length() > prep.length()+2:
 				var place := word.trim_prefix(prep)
-				if _slot(place,false) != "" or _heard_place(place) != "":
+				if _slot(place,false) != "" or _heard_place(place) != "" or _sound_slot(place) != "":
 					return true
 	return false
 
@@ -375,7 +404,49 @@ func _parse_single(phrase: String, context: String) -> Dictionary:
 	var object := _object_order(words)
 	if not object.is_empty():
 		return object
+	var sound_ui := _sound_ui_order(phrase)
+	if not sound_ui.is_empty():
+		return sound_ui
+	var sound_verb := _sound_verb_order(words)
+	if not sound_verb.is_empty():
+		return sound_verb
 	return _compact_order(phrase)
+
+
+func _sound_ui_order(phrase: String) -> Dictionary:
+	if phrase.split(" ",false).size() < 2:
+		return {}
+	var guess := _sound_unique(phrase,SOUND_UI)
+	if guess == "":
+		return {}
+	var parts := guess.split(":")
+	var candidate := {"kind":"wave","label":"Начать волну"} if parts[0] == "wave" else _tactic(parts[0],parts[1])
+	candidate["correction"] = _correction(phrase,candidate.label)
+	return candidate
+
+
+func _sound_verb_order(words: PackedStringArray) -> Dictionary:
+	if words.size() < 3 or words.size() > 8:
+		return {}
+	var found := {}
+	for i: int in words.size():
+		# Verb must be at an established grammar boundary, not arbitrarily
+		# located among object nouns or unrelated speech.
+		if i != 0 and i != words.size()-1 and not (words[0] in PREPS and i >= 2 and i <= 4):
+			continue
+		if BUILD_VERBS.has(words[i]) or words[i].begins_with("не"):
+			continue
+		var guessed := _sound_unique(words[i],BUILD_VERBS)
+		if guessed not in ["build","ability"]:
+			continue
+		var canonical := "поставь" if guessed == "build" else "вызови"
+		var replacement := words.duplicate()
+		replacement[i] = canonical
+		var candidate := _object_order(replacement,true)
+		if not candidate.is_empty():
+			candidate["correction"] = _correction(words[i],canonical)
+			found[_signature([candidate])] = candidate
+	return found.values()[0] if found.size() == 1 else {}
 
 
 func _reverse_target_order(words: PackedStringArray, context: String) -> Dictionary:
@@ -438,11 +509,18 @@ func _target_order(words: PackedStringArray, context: String) -> Dictionary:
 			candidate = _maintenance({"action":"repair","slot_id":slot})
 		else:
 			candidate = _tactic(action,slot)
+		var corrections := PackedStringArray()
+		if not exact_verb:
+			corrections.append(_correction(verb,LABELS.get(action,action)))
+		if exact_slot == "" and not referent:
+			corrections.append(_correction(place,LABELS[slot]))
+		if not corrections.is_empty():
+			candidate["correction"] = ", ".join(corrections)
 		found[str([action,slot])] = candidate
 	return found.values()[0] if found.size() == 1 else {}
 
 
-func _object_order(original: PackedStringArray) -> Dictionary:
+func _object_order(original: PackedStringArray, strict_roles := false) -> Dictionary:
 	var words := original.duplicate()
 	var family := ""
 	# Explicit command verb at the start or end.
@@ -461,7 +539,7 @@ func _object_order(original: PackedStringArray) -> Dictionary:
 	# "объект на место".
 	for i: int in range(1, words.size()-1):
 		if words[i] in PREPS:
-			_offer(found," ".join(words.slice(0,i))," ".join(words.slice(i+1)),family,true)
+			_offer(found," ".join(words.slice(0,i))," ".join(words.slice(i+1)),family,true,strict_roles)
 	# "на место (поставь) объект".
 	if words[0] in PREPS:
 		for i: int in range(2,words.size()):
@@ -472,31 +550,31 @@ func _object_order(original: PackedStringArray) -> Dictionary:
 					continue
 				f = BUILD_VERBS[words[i]]
 				start = i+1
-			_offer(found," ".join(words.slice(start))," ".join(words.slice(1,i)),f,true)
+			_offer(found," ".join(words.slice(start))," ".join(words.slice(1,i)),f,true,strict_roles)
 	# With an explicit verb a preposition can be dropped, e.g.
 	# "поставь зенитку мост". Bare ability shortcuts stay phase-limited.
 	if family != "" or _short:
 		var f := family if family != "" else "ability"
 		for i: int in range(1,words.size()):
-			_offer(found," ".join(words.slice(0,i))," ".join(words.slice(i)),f,false)
+			_offer(found," ".join(words.slice(0,i))," ".join(words.slice(i)),f,false,strict_roles)
 			if family != "":
-				_offer(found," ".join(words.slice(i))," ".join(words.slice(0,i)),f,false)
+				_offer(found," ".join(words.slice(i))," ".join(words.slice(0,i)),f,false,strict_roles)
 	# Without a verb OR preposition require exactly a known building name
 	# and a literal place (or the explicitly observed «пост» substitution).
 	# This supports clipped game speech, not a fuzzy match on two nouns.
 	if family == "" or family == "build":
 		for i: int in range(1,words.size()):
-			_offer_pair(found," ".join(words.slice(0,i))," ".join(words.slice(i)))
-			_offer_pair(found," ".join(words.slice(i))," ".join(words.slice(0,i)))
+			_offer_pair(found," ".join(words.slice(0,i))," ".join(words.slice(i)),strict_roles)
+			_offer_pair(found," ".join(words.slice(i))," ".join(words.slice(0,i)),strict_roles)
 	return found.values()[0] if found.size() == 1 else {}
 
 
-func _offer_pair(found: Dictionary, object: String, place: String) -> void:
+func _offer_pair(found: Dictionary, object: String, place: String, strict_roles := false) -> void:
 	if object.split(" ",false).size() > 4:
 		return
 	var id := _lexeme(object,_p.FORMS["build"],OBJECT_ALIASES,false)
 	var slot := _slot(place,false)
-	if slot == "":
+	if slot == "" and not strict_roles:
 		slot = _heard_place(place)
 	if id == "" or slot == "":
 		return
@@ -515,16 +593,26 @@ func _compact_order(phrase: String) -> Dictionary:
 	if text.length() not in range(5,64) or has_negated_anchor(phrase):
 		return {}
 	var candidates := {}
-	var segments := [{"text":text,"family":""}]
+	var segments := [{"text":text,"family":"","verb_correction":""}]
 	for verb: String in BUILD_VERBS:
 		var compact_verb := verb.replace(" ","")
 		if text.begins_with(compact_verb):
-			segments.append({"text":text.trim_prefix(compact_verb),"family":BUILD_VERBS[verb]})
+			segments.append({"text":text.trim_prefix(compact_verb),"family":BUILD_VERBS[verb],"verb_correction":""})
 		elif text.ends_with(compact_verb):
-			segments.append({"text":text.trim_suffix(compact_verb),"family":BUILD_VERBS[verb]})
+			segments.append({"text":text.trim_suffix(compact_verb),"family":BUILD_VERBS[verb],"verb_correction":""})
+	# A glued verb sound-alike is allowed only if both remaining game
+	# components are literal. A wrong verb never unlocks fuzzy objects.
+	for size: int in range(4,mini(15,text.length()-5)):
+		var prefix := text.left(size)
+		if prefix.begins_with("не") or _lexeme(prefix,BUILD_VERBS,{},false) != "":
+			continue
+		var family := _sound_unique(prefix,BUILD_VERBS)
+		if family in ["build","ability"]:
+			segments.append({"text":text.substr(size),"family":family,"verb_correction":_correction(prefix,"поставь" if family == "build" else "вызови")})
 	for item: Dictionary in segments:
 		var body: String = item.text
 		var family: String = item.family
+		var verb_correction: String = item.verb_correction
 		for prep: String in PREPS:
 			# object+preposition+place; only an exact object can justify a
 			# compact correction of the location.
@@ -532,58 +620,75 @@ func _compact_order(phrase: String) -> Dictionary:
 			while at >= 3 and at < body.length()-prep.length()-2:
 				var object := body.left(at)
 				var place := body.substr(at+prep.length())
-				_offer_compact(candidates,object,place,family)
+				_offer_compact(candidates,object,place,family,verb_correction)
 				at = body.find(prep,at+1)
 			if body.begins_with(prep):
 				body = body.trim_prefix(prep)
 				for end: int in range(3,body.length()-2):
 					var place := body.left(end)
 					var object := body.substr(end)
-					_offer_compact(candidates,object,place,family)
+					_offer_compact(candidates,object,place,family,verb_correction)
 					for verb: String in BUILD_VERBS:
 						var compact_verb := verb.replace(" ","")
 						if object.begins_with(compact_verb) and (family == "" or family == BUILD_VERBS[verb]):
-							_offer_compact(candidates,object.trim_prefix(compact_verb),place,BUILD_VERBS[verb])
+							_offer_compact(candidates,object.trim_prefix(compact_verb),place,BUILD_VERBS[verb],verb_correction)
 				body = prep+body
 	return candidates.values()[0] if candidates.size() == 1 else {}
 
 
-func _offer_compact(found: Dictionary, object: String, place: String, family: String) -> void:
+func _offer_compact(found: Dictionary, object: String, place: String, family: String, verb_correction := "") -> void:
 	var families := [family] if family != "" else ["build","ability"]
 	for kind: String in families:
-		var id := _lexeme(object,_p.FORMS[kind],OBJECT_ALIASES if kind == "build" else ABILITY_ALIASES,false)
-		if id == "":
-			continue
+		var aliases := OBJECT_ALIASES if kind == "build" else ABILITY_ALIASES
+		var id := _lexeme(object,_p.FORMS[kind],aliases,false)
 		var slot := _slot(place,false)
-		if slot == "":
+		var corrections := PackedStringArray()
+		if verb_correction != "":
+			if id == "" or slot == "":
+				continue
+			corrections.append(verb_correction)
+		elif id != "" and slot == "":
 			slot = _heard_place(place)
-		if slot == "":
+			if slot == "":
+				slot = _sound_slot(place)
+			if slot != "":
+				corrections.append(_correction(place,LABELS[slot]))
+		elif id == "" and slot != "":
+			id = _sound_unique(object,_p.FORMS[kind])
+			if id != "":
+				corrections.append(_correction(object,LABELS[id]))
+		if id == "" or slot == "":
 			continue
 		var action := _order(kind,slot,id)
-		if _heard_place(place) != "":
-			action["correction"] = "«%s» → «%s»" % [place,LABELS[slot]]
+		if not corrections.is_empty():
+			action["correction"] = ", ".join(corrections)
 		found[str([kind,slot,id])] = action
 
 
-func _offer(result: Dictionary, object: String, place: String, family: String, has_prep: bool) -> void:
+func _offer(result: Dictionary, object: String, place: String, family: String, has_prep: bool, strict_roles := false) -> void:
 	if object.is_empty() or place.is_empty():
 		return
 	var object_words := object.split(" ",false)
 	if object_words.size() > 4:
 		return
-	var slot := _slot(place,has_prep)
+	var slot := _slot(place,has_prep and not strict_roles)
 	if slot == "":
 		return
 	var exact_slot := _slot(place,false) != ""
 	var families := [family] if family != "" else ["build","ability"]
 	for kind: String in families:
 		var aliases := OBJECT_ALIASES if kind == "build" else ABILITY_ALIASES
-		var id := _lexeme(object,_p.FORMS[kind],aliases,exact_slot)
+		var id := _lexeme(object,_p.FORMS[kind],aliases,exact_slot and not strict_roles)
 		if id == "":
 			continue
 		var action := _order(kind,slot,id)
-		if _heard_place(place) != "":
-			action["correction"] = "«%s» → «%s»" % [place,LABELS[slot]]
+		var corrections := PackedStringArray()
+		if not exact_slot:
+			corrections.append(_correction(place,LABELS[slot]))
+		if _lexeme(object,_p.FORMS[kind],aliases,false) == "":
+			corrections.append(_correction(object,LABELS[id]))
+		if not corrections.is_empty():
+			action["correction"] = ", ".join(corrections)
 		result[str([kind,slot,id])] = action
 
 
@@ -600,7 +705,68 @@ func _slot(phrase: String, fuzzy: bool) -> String:
 	var heard := _heard_place(phrase)
 	if fuzzy and heard != "":
 		return heard
-	return _lexeme(phrase,_p.FORMS[_map],PLACE_ALIASES[_map],fuzzy)
+	var literal := _lexeme(phrase,_p.FORMS[_map],PLACE_ALIASES[_map],false)
+	if literal != "" or not fuzzy:
+		return literal
+	if not _sound_candidates(phrase,_p.FORMS[other]).is_empty():
+		return ""
+	return _lexeme(phrase,_p.FORMS[_map],PLACE_ALIASES[_map],true)
+
+
+func _sound_slot(phrase: String) -> String:
+	var other := "port" if _map == "river" else "river"
+	if _lexeme(phrase,_p.FORMS[other],PLACE_ALIASES[other],false) != "" or not _sound_candidates(phrase,_p.FORMS[other]).is_empty() or HEARD_PLACES.get(other,{}).has(phrase.replace(" ","")):
+		return ""
+	return _sound_unique(phrase,_p.FORMS[_map])
+
+
+func _correction(heard: String, canonical: String) -> String:
+	return "«%s» → «%s»" % [heard,canonical]
+
+
+func _sound_key(value: String) -> String:
+	var key := ""
+	for letter: String in value.replace(" ",""):
+		if letter not in CYRILLIC:
+			return ""
+		if letter in ["ь","ъ"]:
+			continue
+		var sound: String = SOUND_FOLD.get(letter,letter)
+		if not key.ends_with(sound):
+			key += sound
+	key = key.replace("тш","ш")
+	var consonants := 0
+	var vowels := 0
+	for letter: String in key:
+		if letter in SOUND_VOWELS:
+			vowels += 1
+		else:
+			consonants += 1
+	return key if key.length() >= 4 and consonants >= 2 and vowels > 0 else ""
+
+
+func _sound_candidates(value: String, forms: Dictionary) -> Dictionary:
+	var key := _sound_key(value)
+	if key == "":
+		return {}
+	# Index each finite canonical dictionary once. Do not iterate or
+	# phonetic-fuzz the conversational alias table recursively.
+	var cache_id := hash(forms)
+	if not _sound_tables.has(cache_id) or _sound_tables[cache_id].source != forms:
+		var index := {}
+		for form: String in forms:
+			var sound := _sound_key(form)
+			if sound != "":
+				if not index.has(sound):
+					index[sound] = {}
+				index[sound][forms[form]] = true
+		_sound_tables[cache_id] = {"source":forms,"index":index}
+	return _sound_tables[cache_id].index.get(key,{})
+
+
+func _sound_unique(value: String, forms: Dictionary) -> String:
+	var candidates := _sound_candidates(value,forms)
+	return str(candidates.keys()[0]) if candidates.size() == 1 else ""
 
 
 func _is_compact_exact(value: String, dictionary: Dictionary) -> bool:
@@ -646,6 +812,12 @@ func _lexeme(phrase: String, forms: Dictionary, aliases: Dictionary, fuzzy: bool
 			best = cost
 			winners.clear()
 		winners[forms[form]] = true
+	var acoustic := _sound_candidates(phrase,forms)
+	if acoustic.size() > 1:
+		return ""
+	if acoustic.size() == 1:
+		var id: String = acoustic.keys()[0]
+		return id if winners.is_empty() or winners.has(id) else ""
 	return str(winners.keys()[0]) if winners.size() == 1 else ""
 
 
@@ -770,7 +942,7 @@ func continuation_place(raw: String, map_id: String, heard := false, require_pre
 	if has_prep:
 		words.remove_at(0)
 	var place := " ".join(words)
-	if (has_prep or not require_prep) and (_slot(place,false) != "" or (heard and _heard_place(place) != "")):
+	if (has_prep or not require_prep) and (_slot(place,false) != "" or (heard and (_heard_place(place) != "" or _sound_slot(place) != ""))):
 		return place
 	# A glued continuation such as «намост» or «напост» still has to
 	# consume an exact preposition and known (or observed misheard) place.
@@ -780,7 +952,7 @@ func continuation_place(raw: String, map_id: String, heard := false, require_pre
 	for prep: String in PREPS:
 		if compact.begins_with(prep):
 			place = compact.trim_prefix(prep)
-			if _slot(place,false) != "" or (heard and _heard_place(place) != ""):
+			if _slot(place,false) != "" or (heard and (_heard_place(place) != "" or _sound_slot(place) != "")):
 				return place
 	return ""
 
@@ -792,6 +964,8 @@ func place_label(raw: String, map_id: String) -> String:
 	var slot := _slot(raw,false)
 	if slot == "":
 		slot = _heard_place(raw)
+	if slot == "":
+		slot = _sound_slot(raw)
 	return LABELS.get(slot,"")
 
 

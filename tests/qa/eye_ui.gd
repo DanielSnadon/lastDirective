@@ -57,6 +57,16 @@ func run() -> void:
 	game.open_audio_settings()
 	await process_frame
 	check(is_instance_valid(game.audio_dialog) and game.audio_dialog.visible,"audio modal opens")
+	var voice_module := game.get_node_or_null("Voice")
+	var backend_selector := game.audio_dialog.find_child("speech_backend",true,false) as OptionButton
+	check(voice_module != null and backend_selector != null,"speech backend selector in settings")
+	if voice_module and backend_selector:
+		var options: Array = voice_module.call("get_backend_options")
+		check(backend_selector.item_count==options.size() and options.size()==2,"Vosk and T-one shown")
+		for index: int in options.size():
+			var info: Dictionary = options[index]
+			check(str(backend_selector.get_item_metadata(index))==info.id and backend_selector.is_item_disabled(index)==(not bool(info.available)),"backend availability reflected")
+		check(voice_module.get("_worker")==null and not voice_module.get("_permission").visible,"settings never opens or starts microphone")
 	var radio := game.get_node_or_null("Radio")
 	var slider := game.audio_dialog.find_child("music",true,false) as HSlider
 	check(radio != null and slider != null,"music setting control")

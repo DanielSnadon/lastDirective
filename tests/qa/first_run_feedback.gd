@@ -4,6 +4,27 @@ extends SceneTree
 
 var failures := 0
 var checks := 0
+const PROFILE_FILES := ["user://ui.cfg","user://campaign.cfg","user://audio_settings.cfg"]
+var original_profiles: Dictionary = {}
+
+func preserve_profiles() -> void:
+	for path: String in PROFILE_FILES:
+		original_profiles[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+
+func restore_profiles() -> void:
+	for path: String in PROFILE_FILES:
+		var contents: Variant = original_profiles.get(path)
+		if contents == null:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
+		else:
+			var file := FileAccess.open(path,FileAccess.WRITE)
+			if not file:
+				check(false,"restore original "+path)
+			else:
+				file.store_buffer(contents)
+				file.close()
+
 
 func _initialize() -> void:
 	create_timer(60).timeout.connect(func() -> void: quit(2))
@@ -25,6 +46,7 @@ func click(point: Vector2) -> void:
 		root.push_input(event,true)
 
 func run() -> void:
+	preserve_profiles()
 	root.size = Vector2i(1600,800)
 	var game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -75,5 +97,6 @@ func run() -> void:
 	check(game.in_menu and game.practice_mode.is_empty(),"safe return from training")
 	game.queue_free()
 	await create_timer(0.7).timeout
+	restore_profiles()
 	print("First run feedback: ",checks," checks, failures: ",failures)
 	quit(int(failures > 0))

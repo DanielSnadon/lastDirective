@@ -8,6 +8,10 @@ const RUNTIME := "res://addons/voice_win/runtime.zip"
 const RUNTIME_HASH := "d6e3da46c9e8cbb8c36fad20e0adef383a0b44ba264b5e55dd0df0b7ce8b35f4"
 const MODEL_HASH := "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
 const ROOT := "user://voice-045/"
+const TONE_PACK := "res://addons/voice_tone/pack.zip"
+const TONE_WORKER := "res://addons/voice_tone/worker.py"
+const TONE_ROOT := "user://voice-tone-204/"
+const TONE_HASH := "b6202f0914357c78f94e1227a34d70141c760f2ac3eda9f20a6994ebd7ea9321"
 var _thread := Thread.new()
 var _lock := Mutex.new()
 var _wake := Semaphore.new()
@@ -18,11 +22,13 @@ var _stop := false
 var pid := -1
 
 
-func start(model: String, rate: int) -> Error:
+func start(model: String, rate: int, backend := "vosk") -> Error:
 	# Bounded backlog, in frames at the actual mix rate, not a fixed 48 kHz
 	# assumption. The worker's protocol caps each PCM request at 262144 bytes.
 	_max_pending = mini(131072, maxi(32000, rate * 2))
-	return _thread.start(_run.bind(model, rate))
+	if backend not in ["vosk", "tone"]:
+		return ERR_INVALID_PARAMETER
+	return _thread.start(_run.bind(model, rate, backend))
 
 
 func submit(samples: PackedVector2Array, epoch: int) -> bool:
@@ -51,14 +57,17 @@ func close() -> void:
 		_thread.wait_to_finish()
 
 
-func _install(path: String, digest: String) -> bool:
+func _install(path: String, digest: String, target_root := ROOT) -> bool:
 	var archive := ZIPReader.new()
 	if FileAccess.get_sha256(path) != digest or archive.open(path) != OK:
 		return false
 	for name: String in archive.get_files():
 		if name.ends_with("/"):
 			continue
-		var dest := ROOT + name
+		if name.is_absolute_path() or name.contains("\\") or ".." in name.split("/", false):
+			archive.close()
+			return false
+		var dest := target_root + name
 		var data := archive.read_file(name)
 		var hash := HashingContext.new()
 		hash.start(HashingContext.HASH_SHA256)
@@ -79,12 +88,44 @@ func _install(path: String, digest: String) -> bool:
 	return true
 
 
-func _run(model: String, rate: int) -> void:
+static func backend_available(model: String, backend: String) -> bool:
+	if OS.get_name() != "Windows":
+		return false
+	if backend == "tone":
+		return FileAccess.file_exists(TONE_PACK) and FileAccess.file_exists(TONE_WORKER)
+	if backend == "vosk":
+		return FileAccess.file_exists(RUNTIME) and FileAccess.file_exists(model)
+	return false
+
+
+func _worker_command(model: String, rate: int, backend: String) -> Dictionary:
+	if not backend_available(model, backend):
+		return {}
+	if backend == "tone":
+		if not _install(TONE_PACK, TONE_HASH, TONE_ROOT):
+			return {}
+		# Source belongs to the project, not the immutable third-party pack.
+		# Copy into the verified runtime folder (also works in exported PCK).
+		var worker_bytes := FileAccess.get_file_as_bytes(TONE_WORKER)
+		var worker := FileAccess.open(TONE_ROOT + "worker.py", FileAccess.WRITE)
+		if worker_bytes.is_empty() or not worker:
+			return {}
+		worker.store_buffer(worker_bytes)
+		worker.close()
+		var tone_base := ProjectSettings.globalize_path(TONE_ROOT)
+		return {"exe": tone_base.path_join("python.exe"), "args": ["-B", "-u", tone_base.path_join("worker.py"), tone_base.path_join("model"), str(rate)]}
 	if not _install(model, MODEL_HASH) or not _install(RUNTIME, RUNTIME_HASH):
+		return {}
+	var base := ProjectSettings.globalize_path(ROOT)
+	return {"exe": base.path_join("voice.exe"), "args": [base.path_join("vosk-model-small-ru-0.22"), str(rate)]}
+
+
+func _run(model: String, rate: int, backend: String) -> void:
+	var launch := _worker_command(model, rate, backend)
+	if launch.is_empty():
 		failed.emit()
 		return
-	var base := ProjectSettings.globalize_path(ROOT)
-	var proc := OS.execute_with_pipe(base.path_join("voice.exe"), [base.path_join("vosk-model-small-ru-0.22"), str(rate)])
+	var proc := OS.execute_with_pipe(str(launch.exe), PackedStringArray(launch.args))
 	if proc.is_empty():
 		failed.emit()
 		return

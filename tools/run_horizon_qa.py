@@ -49,6 +49,14 @@ SUITES = (
     Suite("lighting_cycle", "tests/qa/lighting_cycle.gd", r"Lighting cycle failures:\s*0", False),
     Suite("ui_presentation", "tests/qa/ui_presentation.gd", r"UI presentation:.*\b0 failures"),
     Suite("horizon_integration", "tests/qa/horizon_integration.gd", r"Horizon integration:.*failures:\s*0"),
+    Suite("practice_hybrid", "tests/qa/practice_hybrid.gd", r"Practice hybrid:.*failures:\s*0"),
+    Suite("board_projection", "tests/qa/board_projection.gd", r"Board projection checks:.*failures:\s*0", False),
+    Suite("map_previews", "tests/qa/map_previews.gd", r"Map previews:.*failures:\s*0"),
+    Suite("radio_presentation", "tests/qa/radio_presentation.gd", r"Radio presentation:.*failures:\s*0"),
+    Suite("radio_presentation_audio", "tests/qa/radio_presentation_audio.gd", r"PASS radio presentation audio:"),
+    Suite("first_run_feedback", "tests/qa/first_run_feedback.gd", r"First run feedback:.*failures:\s*0"),
+    Suite("menu_layout", "tests/qa/menu_layout.gd", r"Menu layout:.*failures:\s*0"),
+    Suite("voice_backend_selection", "tests/voice/backend_selection.gd", r"Optional backend failures:\s*0"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

@@ -45,9 +45,14 @@ var _panel: VBoxContainer
 var _status := ""
 var _permission: ConfirmationDialog
 const SETTINGS := "user://voice_input.cfg"
+var _settings_file := SETTINGS
 var _choice := OptionButton.new()
 var _warning := Label.new()
 var _preferred := ""
+var _backend := "vosk"
+var _active_backend := ""
+var _backend_choice := OptionButton.new()
+var _backend_note := Label.new()
 var _next_check := 0
 var _session := 0
 var _menu := false
@@ -74,8 +79,9 @@ func _ready() -> void:
 	_permission = ConfirmationDialog.new()
 	_permission.title = "Голосовые приказы"
 	var config := ConfigFile.new()
-	if config.load(SETTINGS) == OK:
+	if config.load(_settings_file) == OK:
 		_preferred = str(config.get_value("input", "device", ""))
+		_backend = str(config.get_value("input", "backend", "vosk"))
 	var form := VBoxContainer.new()
 	form.custom_minimum_size.x = 480
 	form.add_theme_constant_override("separation", 10)
@@ -90,6 +96,16 @@ func _ready() -> void:
 	_warning.clip_text = true
 	_warning.add_theme_color_override("font_color", Color("ffcb83"))
 	form.add_child(_warning)
+	var backend_title := Label.new()
+	backend_title.text = "Локальная модель речи"
+	form.add_child(backend_title)
+	_backend_choice.fit_to_longest_item = false
+	_backend_choice.item_selected.connect(_select_backend)
+	form.add_child(_backend_choice)
+	_backend_note.text = ""
+	_backend_note.add_theme_font_size_override("font_size", 13)
+	_backend_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	form.add_child(_backend_note)
 	var note := Label.new()
 	note.text = "Речь обрабатывается на компьютере без записи.\nF3 отключает микрофон. F2 открывает текстовый ввод."
 	form.add_child(note)
@@ -102,13 +118,70 @@ func _ready() -> void:
 
 
 func _select_device(index: int) -> void:
-	_permission.get_ok_button().disabled = index < 0
+	_update_permission_button()
 	_warning.visible = index < 0
 	if index < 0:
 		_choice.text = "Выберите микрофон"
 		_choice.tooltip_text = ""
 	if index >= 0:
 		_choice.tooltip_text = _choice.get_item_metadata(index)
+
+
+func _update_permission_button() -> void:
+	_permission.get_ok_button().disabled = _choice.selected < 0 or _backend_choice.selected < 0 or _backend_choice.is_item_disabled(_backend_choice.selected)
+
+
+func _select_backend(_index: int) -> void:
+	_update_permission_button()
+
+
+# Shared by the game settings and optional F3 device dialog. Reading or
+# saving this preference never opens a microphone or creates a worker.
+func _backend_available(id: String) -> bool:
+	return LocalVosk.backend_available(model_path, id)
+
+
+func get_backend_options() -> Array[Dictionary]:
+	var vosk := _backend_available("vosk")
+	var tone := _backend_available("tone")
+	var selected := "tone" if tone and (_backend == "tone" or not vosk) else "vosk"
+	var unsupported := OS.get_name() != "Windows"
+	return [
+		{"id":"vosk", "label":"Vosk · стандартная", "available":vosk, "selected":selected == "vosk", "reason":"" if vosk else ("Требуется Windows x64" if unsupported else "Нет локальной модели Vosk")},
+		{"id":"tone", "label":"T-one · экспериментальная", "available":tone, "selected":selected == "tone", "reason":"" if tone else ("Требуется Windows x64" if unsupported else "Не установлен локальный пакет T-one")},
+	]
+
+
+func set_backend_preference(id: String) -> bool:
+	if not _backend_available(id):
+		return false
+	var config := ConfigFile.new()
+	config.load(_settings_file)
+	config.set_value("input", "backend", id)
+	if config.save(_settings_file) != OK:
+		return false
+	_backend = id
+	if _permission and _permission.visible:
+		_refresh_backends()
+	return true
+
+
+func _refresh_backends() -> void:
+	_backend_choice.clear()
+	var index := -1
+	var tone := false
+	for option: Dictionary in get_backend_options():
+		_backend_choice.add_item(option.label if option.available else "%s · %s" % [option.label, option.reason])
+		var i := _backend_choice.item_count - 1
+		_backend_choice.set_item_metadata(i, option.id)
+		_backend_choice.set_item_disabled(i, not option.available)
+		if option.available and option.selected:
+			index = i
+		if option.id == "tone":
+			tone = option.available
+	_backend_choice.select(index)
+	_backend_note.text = "T-one: отдельный нейросетевой движок на CPU. Вы можете сравнить обе модели." if tone else "T-one необязательна. Пакет можно собрать отдельно; игра ничего не загружает."
+	_update_permission_button()
 
 
 func _refresh_devices(devices: PackedStringArray, wanted: String) -> void:
@@ -130,7 +203,7 @@ func _device_lost() -> void:
 func _publish_initial() -> void:
 	if _worker or _status != "":
 		return
-	if OS.get_name() != "Windows" or not FileAccess.file_exists(LocalVosk.RUNTIME) or not FileAccess.file_exists(model_path):
+	if not LocalVosk.backend_available(model_path, "vosk") and not LocalVosk.backend_available(model_path, "tone"):
 		_set_status("Нет модуля или модели · F2 текст", "missing")
 	elif _preferred != "" and not AudioServer.get_input_device_list().has(_preferred):
 		_set_status("Микрофон отключён · %s · F3 выбрать другой" % _preferred)
@@ -155,6 +228,7 @@ func _on_voice_mode_requested(enabled: bool) -> void:
 		return
 	if _worker or _permission.visible:
 		return
+	_refresh_backends()
 	_refresh_devices(AudioServer.get_input_device_list(), _preferred)
 	_permission.reset_size()
 	_permission.popup_centered()
@@ -167,8 +241,9 @@ func _allow_microphone() -> void:
 			or AudioServer.get_input_device_list().is_empty() or AudioServer.get_driver_name() == "Dummy":
 		_set_status("Нет устройства ввода · F3 повторить")
 		return
-	if _choice.selected < 0:
+	if _choice.selected < 0 or _backend_choice.selected < 0 or _backend_choice.is_item_disabled(_backend_choice.selected):
 		return
+	_backend = str(_backend_choice.get_item_metadata(_backend_choice.selected))
 	_preferred = _choice.get_item_metadata(_choice.selected)
 	if not AudioServer.get_input_device_list().has(_preferred):
 		_device_lost()
@@ -178,20 +253,25 @@ func _allow_microphone() -> void:
 	_start_worker(AudioStreamMicrophone.new())
 
 
-func _save_device() -> void:
+func _save_device() -> bool:
 	var config := ConfigFile.new()
+	config.load(_settings_file)
 	config.set_value("input", "device", _preferred)
-	if config.save(SETTINGS) != OK:
+	config.set_value("input", "backend", _backend)
+	if config.save(_settings_file) != OK:
 		push_warning("Не удалось сохранить выбор микрофона")
+		return false
+	return true
 
 
 func _start_worker(source: AudioStream) -> void:
-	_set_status("Загрузка модели…", "loading")
+	_active_backend = _backend
+	_set_status("Загрузка модели %s…" % _backend_label(), "loading")
 	_worker = LocalVosk.new()
 	_worker.started.connect(_start_capture.bind(source, _session), CONNECT_DEFERRED)
 	_worker.failed.connect(_worker_failed.bind(_session), CONNECT_DEFERRED)
 	_worker.final.connect(_worker_result, CONNECT_DEFERRED)
-	if _worker.start(model_path, int(AudioServer.get_mix_rate())) != OK:
+	if _worker.start(model_path, int(AudioServer.get_mix_rate()), _active_backend) != OK:
 		_worker_failed(_session)
 
 
@@ -202,8 +282,13 @@ func _worker_result(text: String, epoch: int) -> void:
 func _worker_failed(session: int) -> void:
 	if session != _session:
 		return
+	var failed_name := _backend_label()
 	_stop_voice()
-	_set_status("Ошибка Vosk · F3 повторить")
+	_set_status("Ошибка %s · F3 выбрать модель" % failed_name)
+
+
+func _backend_label() -> String:
+	return "T-one" if (_active_backend if _active_backend != "" else _backend) == "tone" else "Vosk"
 
 
 func _deny_microphone() -> void:
@@ -215,7 +300,7 @@ func _set_status(message: String, state: String = "error") -> void:
 	_status = message
 	_panel.visible = not message.is_empty() or show_text_input or _field.has_focus() or not _field.text.is_empty()
 	if message.is_empty():
-		voice_status_changed.emit("ready", "Микрофон включён")
+		voice_status_changed.emit("ready", "Микрофон включён · %s" % _backend_label())
 	else:
 		voice_status_changed.emit(state, message)
 
@@ -515,3 +600,4 @@ func _stop_voice() -> void:
 	if _worker:
 		_worker.close()
 		_worker = null
+	_active_backend = ""

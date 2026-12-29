@@ -131,7 +131,7 @@ func parse_normalized(phrase: String, map_id: String, allow_short: bool) -> Dict
 func resolve_order(phrase: String, map_id: String, allow_short: bool) -> Dictionary:
 	map_id = vocabulary(map_id)
 	var compact := phrase.replace(" ", "")
-	if map_id in ["river", "port"] and compact.length() in range(5, 64):
+	if map_id in ["river", "port"] and compact.length() in range(5, 64) and not FreeSpeech.new(self).has_negated_anchor(phrase):
 		compact = _canonical_order(compact, map_id)
 		var command := _match_order(compact, map_id, allow_short) if not compact.is_empty() else {}
 		if not command.is_empty():
@@ -324,5 +324,17 @@ func incomplete_prefix(raw: String,map_id: String) -> String:
 	return FreeSpeech.new(self).incomplete_prefix(raw,map_id)
 
 
-func continuation_place(raw: String,map_id: String) -> String:
-	return FreeSpeech.new(self).continuation_place(raw,map_id)
+func continuation_place(raw: String,map_id: String,heard := false,require_prep := false) -> String:
+	return FreeSpeech.new(self).continuation_place(raw,map_id,heard,require_prep)
+
+
+func continuation_object(raw: String,map_id: String) -> String:
+	return FreeSpeech.new(self).continuation_object(raw,map_id)
+
+
+func place_label(raw: String,map_id: String) -> String:
+	return FreeSpeech.new(self).place_label(raw,map_id)
+
+
+func object_label(raw: String,map_id: String) -> String:
+	return FreeSpeech.new(self).object_label(raw,map_id)

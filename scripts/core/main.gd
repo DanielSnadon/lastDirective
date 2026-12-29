@@ -10,6 +10,7 @@ var skill_icons := {}
 var voice_state := "absent"
 var voice_detail := ""
 var transcript := ""
+var transcript_source := "Речь"
 var entry: LineEdit
 var shake := Vector2.ZERO
 var overlay := Node2D.new()
@@ -52,6 +53,8 @@ var active_mission := ""
 var practice_mode := ""
 var practice_choice := "guided"
 var practice_flags: Dictionary = {}
+var practice_reward_shown := false
+const PRACTICE_STEPS := ["placed","upgraded","branch","started","cleared"]
 var campaign_recorded := false
 var return_duel := false
 var campaign_result := ""
@@ -161,6 +164,8 @@ func _ready() -> void:
 	finale_started.connect(normal_speed)
 	battle_ended.connect(record_campaign_result)
 	wave_cleared.connect(practice_wave_cleared)
+	command_executed.connect(practice_action_done)
+	wave_started.connect(practice_wave_started)
 	attach("Voice","res://scripts/voice/voice.gd")
 	attach("Radio","res://scripts/audio/radio.gd")
 	diorama.change_map("river")
@@ -338,10 +343,16 @@ func create_campaign_menu_buttons() -> void:
 	button("campaign_silent","Играть без голоса",1060,672,386,choose_mode.bind(false))
 	button("training_guided","Пошаговое обучение",420,427,365,choose_practice.bind("guided"))
 	button("training_free","Свободный полигон",815,427,365,choose_practice.bind("free"))
-	button("training_voice","С голосом",420,570,365,choose_mode.bind(true))
-	button("training_silent","Мышью и клавиатурой",815,570,365,choose_mode.bind(false))
+	button("training_voice","Голос + мышь",420,570,365,choose_mode.bind(true))
+	button("training_silent","Мышь + текст",815,570,365,choose_mode.bind(false))
 	button("training_voicecheck","Проверить фразу",620,620,360,open_voice_practice)
-	button("practice_refill","Пополнить бюджет",1008,752,252,practice_refill)
+	button("practice_text","Текст · F2",1300,748,135,toggle_practice_text)
+	button("practice_mic","Микр. · F3",1444,748,136,toggle_practice_voice)
+	button("practice_exit","В меню",12,8,126,open_menu)
+	button("practice_focus","Показать шаг",755,8,202,practice_focus_step)
+	button("practice_refill","Пополнить до 1500",1008,752,252,practice_refill)
+	for key: String in ["practice_text","practice_mic","practice_exit","practice_focus","practice_refill"]:
+		buttons[key].add_theme_font_size_override("font_size",16)
 	for key: String in ["training_guided","training_free","mnav_home","mnav_campaign","mnav_quick","mnav_training"]:
 		buttons[key].toggle_mode = true
 		var active := buttons[key].get_theme_stylebox("pressed") as StyleBoxFlat
@@ -351,7 +362,7 @@ func create_campaign_menu_buttons() -> void:
 		buttons[key].add_theme_stylebox_override("hover_pressed",active)
 
 func open_menu_page(page: String) -> void:
-	if not in_menu or page not in ["home","quick","campaign","training"]:
+	if not in_menu or menu_dialog_open() or page not in ["home","quick","campaign","training"]:
 		return
 	menu_page = page
 	refresh()
@@ -437,7 +448,7 @@ func menu_wrap(x: float, y: float, text: String, width: float, font_size: int, c
 	return y
 
 func draw_menu() -> void:
-	var version := str(ProjectSettings.get_setting("application/config/version","0.9.1"))
+	var version := str(ProjectSettings.get_setting("application/config/version","0.9.2"))
 	ui.draw_menu_frame(self,diorama.backdrop,menu_page,version)
 	match menu_page:
 		"campaign":
@@ -452,9 +463,9 @@ func draw_menu() -> void:
 			ui.draw_mode_chrome(self)
 			note(230,150,"ПОЛИГОН · ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
 			note(230,358,"ПРАКТИЧЕСКИЕ ЗАДАЧИ ИЛИ СВОБОДНЫЙ РЕЖИМ",17,PAPER,1140)
-			note(230,454,"Пять реальных действий · бюджет можно пополнять · волны запускаются вручную",19,PAPER,1140)
-			note(230,489,"✓ Учебный зачёт пройден" if campaign.training_completed else "Попробуйте установку, развитие, развилку и первую волну.",18,GOLD,1140)
-			note(230,655,"Победы и поражения полигона не меняют сюжет.",18,PAPER,1140)
+			note(230,454,"1500 кредитов · пять простых шагов · волны по кнопке",19,PAPER,1140)
+			note(230,489,"Мышь и F2 работают всегда; микрофон необязателен.",18,GOLD,1140)
+			note(230,655,("✓ Учебный зачёт пройден · " if campaign.training_completed else "")+"Победы полигона не меняют сюжет.",18,PAPER,1140)
 		_:
 			ui.draw_home(self,campaign.cleared_count(SLOTS),campaign.available(SLOTS).size(),campaign.training_completed,buttons)
 	ui.draw_menu_transition(self)
@@ -600,12 +611,18 @@ func setup_voice(module: Node) -> void:
 		entry.position = Vector2(835,698)
 		entry.size = Vector2(427,39)
 		entry.placeholder_text = "F2 · Текстовый приказ  ·  Enter"
-		entry.text_submitted.connect(func(_value: String) -> void: entry.hide())
+		entry.text_submitted.connect(func(value: String) -> void:
+			if practice_active():
+				transcript = value
+				transcript_source = "Текст"
+				phrase_until = Time.get_ticks_msec()+4500
+			entry.release_focus()
+			entry.hide())
 
 func voice_status(state: String, detail: String) -> void:
 	voice_state = state.to_lower()
 	voice_detail = detail
-	if with_voice and voice_state == "ready" and not wave.active:
+	if voice_only() and voice_state == "ready" and not wave.active:
 		message = "Скажите «Пулемёт на %s»" % goal()
 	if entry:
 		entry.tooltip_text = detail
@@ -627,17 +644,41 @@ func draw_voice() -> void:
 			status = "Речь" if mic > 0.02 or voice_state == "speaking" else "Тишина"
 		"starting","loading": status = "Подключение…"
 		"permission","permission_required": status = "Запрос доступа"
-	if with_voice:
+	if voice_only():
 		note(448 if voice_failed() else 12,-20,status.left(16),14,GOLD)
-		if Time.get_ticks_msec() < phrase_until:
-			var top := 604.0 if step >= 0 else 639.0
-			draw_rect(Rect2(230,top,810,68),Color("102923ed"))
-			draw_rect(Rect2(230,top,810,68),GOLD,false,1)
-			note(246,top+24,"Речь: "+transcript.left(75),17,PAPER,778)
-			note(246,top+50,voice_interpretation.left(85) if not voice_interpretation.is_empty() else "Распознаю…",17,GOLD,778)
+	if voice_transcript_visible():
+		# Fixed lower-left interface rail. It never covers mission/practice
+		# feedback, radio, text input or map slots.
+		var panel := Rect2(12,690,808,48)
+		draw_rect(panel,Color("102923ed"))
+		draw_rect(panel,GOLD,false,1)
+		var raw := transcript_source+": "+transcript if not transcript.is_empty() else "Команда · текстовый ввод"
+		draw_string(ThemeDB.fallback_font,Vector2(24,710),fit_ui_text(raw,784,16),HORIZONTAL_ALIGNMENT_LEFT,784,16,PAPER)
+		var result := voice_interpretation if not voice_interpretation.is_empty() else "Распознаю…"
+		if not message.is_empty() and not voice_interpretation.is_empty():
+			result += " · " + message
+		draw_string(ThemeDB.fallback_font,Vector2(24,730),fit_ui_text(result,784,15),HORIZONTAL_ALIGNMENT_LEFT,784,15,GOLD)
+
+func fit_ui_text(value: String, max_width: float, font_size: int) -> String:
+	var font := ThemeDB.fallback_font
+	if font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x <= max_width:
+		return value
+	var low := 0
+	var high := value.length()
+	while low < high:
+		var middle := floori((low+high+1)/2.0)
+		if font.get_string_size(value.left(middle)+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x <= max_width:
+			low = middle
+		else:
+			high = middle-1
+	return value.left(low)+"…"
+
+func voice_transcript_visible() -> bool:
+	return (with_voice or not practice_mode.is_empty()) and Time.get_ticks_msec() < phrase_until and not menu_dialog_open() and not show_help
 
 func remember_phrase(value: String) -> void:
 	transcript = value
+	transcript_source = "Речь"
 	voice_interpretation = ""
 	phrase_until = Time.get_ticks_msec()+4500
 
@@ -665,17 +706,47 @@ func practice_check_phrase(raw: String, map: String) -> String:
 		lines.append("Пропущено фрагментов: %d" % parser.skipped_fragments)
 	return "\n".join(lines)
 
+func menu_dialog_open() -> bool:
+	for dialog: Window in [audio_dialog,voice_practice_dialog,difficulty_dialog]:
+		if is_instance_valid(dialog) and dialog.visible:
+			return true
+	return false
+
+func close_menu_dialogs() -> void:
+	for dialog: Window in [audio_dialog,voice_practice_dialog,difficulty_dialog]:
+		if is_instance_valid(dialog):
+			dialog.hide()
+
+func bounded_dialog_size(preferred: Vector2i) -> Vector2i:
+	var viewport := get_viewport_rect().size
+	return Vector2i(maxi(320,mini(preferred.x, floori(viewport.x)-30)),maxi(260,mini(preferred.y,floori(viewport.y)-36)))
+
+func configure_dialog(dialog: AcceptDialog, title: String, ok_text: String, preferred: Vector2i) -> VBoxContainer:
+	dialog.title = title
+	dialog.ok_button_text = ok_text
+	dialog.transient = true
+	dialog.exclusive = true
+	var bounds := bounded_dialog_size(preferred)
+	dialog.min_size = Vector2i(mini(bounds.x,320),mini(bounds.y,220))
+	add_child(dialog)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dialog.add_child(scroll)
+	var panel := VBoxContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_constant_override("separation",10)
+	scroll.add_child(panel)
+	return panel
+
 func open_voice_practice() -> void:
+	close_menu_dialogs()
 	if is_instance_valid(voice_practice_dialog):
 		voice_practice_dialog.queue_free()
 	voice_practice_dialog = AcceptDialog.new()
-	voice_practice_dialog.title = "Полигон речи"
-	voice_practice_dialog.ok_button_text = "Закрыть"
-	voice_practice_dialog.min_size = Vector2i(700,380)
-	add_child(voice_practice_dialog)
-	var panel := VBoxContainer.new()
-	panel.add_theme_constant_override("separation",10)
-	voice_practice_dialog.add_child(panel)
+	var panel := configure_dialog(voice_practice_dialog,"Полигон речи","Закрыть",Vector2i(700,380))
 	var guide := Label.new()
 	guide.text = "Введите фразу так, как её услышал распознаватель. Здесь проверяется только понимание текста, команды не выполняются."
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -703,7 +774,7 @@ func open_voice_practice() -> void:
 	var analyze := func() -> void: output.text = practice_check_phrase(field.text,ids[map.selected])
 	verify.pressed.connect(analyze)
 	field.text_submitted.connect(func(_value: String) -> void: analyze.call())
-	voice_practice_dialog.popup_centered(Vector2i(700,380))
+	voice_practice_dialog.popup_centered(bounded_dialog_size(Vector2i(700,380)))
 	field.grab_focus()
 
 func choose_difficulty(id: String) -> void:
@@ -720,17 +791,12 @@ func choose_difficulty(id: String) -> void:
 func open_difficulty_menu() -> void:
 	if not in_menu:
 		return
+	close_menu_dialogs()
 	if is_instance_valid(difficulty_dialog):
 		difficulty_dialog.queue_free()
 	difficulty_dialog = AcceptDialog.new()
-	difficulty_dialog.title = "Выберите сложность"
-	difficulty_dialog.ok_button_text = "Готово"
-	difficulty_dialog.min_size = Vector2i(640,395)
-	add_child(difficulty_dialog)
 	difficulty_controls.clear()
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation",10)
-	difficulty_dialog.add_child(vbox)
+	var vbox := configure_dialog(difficulty_dialog,"Выберите сложность","Готово",Vector2i(640,395))
 	var hint_label := Label.new()
 	hint_label.text = "Выбор действует в следующем бою. Сюжет и открытия доступны на всех уровнях сложности."
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -751,25 +817,17 @@ func open_difficulty_menu() -> void:
 		desc.text = Difficulty.summary(id)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vbox.add_child(desc)
-	difficulty_dialog.popup_centered(Vector2i(640,395))
+	difficulty_dialog.popup_centered(bounded_dialog_size(Vector2i(640,395)))
 
 func close_audio_settings() -> void:
-	if is_instance_valid(audio_dialog):
-		audio_dialog.hide()
-	if is_instance_valid(voice_practice_dialog):
-		voice_practice_dialog.hide()
+	close_menu_dialogs()
 
 func open_audio_settings() -> void:
+	close_menu_dialogs()
 	if is_instance_valid(audio_dialog):
 		audio_dialog.queue_free()
 	audio_dialog = AcceptDialog.new()
-	audio_dialog.title = "Настройки звука"
-	audio_dialog.ok_button_text = "Готово"
-	audio_dialog.min_size = Vector2i(530,350)
-	add_child(audio_dialog)
-	var panel := VBoxContainer.new()
-	panel.add_theme_constant_override("separation",10)
-	audio_dialog.add_child(panel)
+	var panel := configure_dialog(audio_dialog,"Настройки звука","Готово",Vector2i(530,350))
 	var radio := get_node_or_null("Radio")
 	if not radio or not radio.has_method("get_audio_settings"):
 		var unavailable := Label.new()
@@ -816,7 +874,7 @@ func open_audio_settings() -> void:
 		description.text = "Изменения применяются сразу и сохраняются автоматически."
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		panel.add_child(description)
-	audio_dialog.popup_centered(Vector2i(530,350))
+	audio_dialog.popup_centered(bounded_dialog_size(Vector2i(530,350)))
 
 func resize() -> void:
 	var space := get_viewport_rect().size
@@ -882,10 +940,14 @@ func begin_match(id: String) -> void:
 	campaign_after = ""
 	campaign_unlocks = ""
 	practice_flags.clear()
+	practice_reward_shown = false
+	transcript = ""
+	phrase_until = 0
 	if not practice_mode.is_empty():
 		step = -1
 		money = 1500
-		message = "Полигон: попробуйте игровые действия"
+		selected = lesson_slot()
+		message = "Площадка «%s» выбрана · клик по карте или кнопке справа" % NAMES[selected]
 	elif step == 0:
 		selected = lesson_slot()
 
@@ -902,7 +964,7 @@ func issue(action: String, key: String) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
-	if (is_instance_valid(audio_dialog) and audio_dialog.visible) or (is_instance_valid(voice_practice_dialog) and voice_practice_dialog.visible) or (is_instance_valid(difficulty_dialog) and difficulty_dialog.visible):
+	if menu_dialog_open():
 		return
 	if in_menu:
 		if event.keycode == KEY_ESCAPE and event.pressed and not event.echo and menu_page != "home":
@@ -913,7 +975,11 @@ func _input(event: InputEvent) -> void:
 		toggle_rival_map()
 		get_viewport().set_input_as_handled()
 		return
-	if with_voice:
+	if practice_active() and event.keycode == KEY_F3 and event.pressed and not event.echo:
+		toggle_practice_voice()
+		get_viewport().set_input_as_handled()
+		return
+	if voice_only():
 		if event.keycode == KEY_F3 and event.pressed and not event.echo:
 			voice_mode_requested.emit(voice_failed())
 		if event.keycode in [KEY_F2,KEY_F3,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
@@ -923,17 +989,14 @@ func _input(event: InputEvent) -> void:
 		clear_preview()
 		show_help = false
 		if entry:
+			entry.release_focus()
 			entry.hide()
 		return
 	if entry and event.keycode == KEY_F2 and event.pressed and not event.echo:
-		if entry.has_focus():
-			entry.hide()
-		else:
-			entry.show()
-			entry.grab_focus()
+		toggle_practice_text()
 		get_viewport().set_input_as_handled()
 		return
-	if event.keycode == KEY_SPACE and not with_voice and accepts_heat() and not paused:
+	if event.keycode == KEY_SPACE and not voice_only() and accepts_heat() and not paused:
 		if get_viewport().gui_get_focus_owner() is LineEdit:
 			return
 		get_viewport().set_input_as_handled()
@@ -950,7 +1013,7 @@ func _input(event: InputEvent) -> void:
 		request_directive()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if in_menu or with_voice or show_help or orders_tab or rival_map_view:
+	if in_menu or voice_only() or show_help or orders_tab or rival_map_view:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		clear_preview()
@@ -959,10 +1022,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	for slot: String in SLOTS[map_id]:
 		if to_local(event.position).distance_to(SLOTS[map_id][slot]) <= 49:
 			selected = slot
+			if practice_active():
+				message = "Выбрано: "+NAMES[slot]
+				refresh()
+				queue_redraw()
 			return
 
 func _physics_process(dt: float) -> void:
-	if in_menu or (voice_failed() and not ended):
+	if in_menu or (voice_only() and voice_failed() and not ended):
 		return
 	tick(dt)
 	if pace == 2 and not paused and not ended:
@@ -987,7 +1054,7 @@ func _process(dt: float) -> void:
 	else:
 		shake = Vector2.ZERO
 	diorama.effects_enabled = motion_effects_active()
-	diorama.update_figures(towers,units,0.0 if paused or ended or voice_failed() else dt*pace,animation_time)
+	diorama.update_figures(towers,units,0.0 if paused or ended or (voice_only() and voice_failed()) else dt*pace,animation_time)
 	if ghost and (ghost_slot != selected or towers.has(selected) or paused or ended or show_help or orders_tab or wave.index >= wave.limit):
 		clear_preview()
 	for shot: Dictionary in shots.duplicate():
@@ -1007,12 +1074,36 @@ func _process(dt: float) -> void:
 func voice_failed() -> bool:
 	return with_voice and voice_state in ["absent","disabled","denied","missing","error","refused","permission_denied"]
 
+func practice_active() -> bool:
+	return not in_menu and not practice_mode.is_empty()
+
+# A microphone is optional in either practice mode. Regular voice-only matches
+# keep their dedicated control mode and fallback buttons.
+func voice_only() -> bool:
+	return with_voice and not practice_active()
+
+func toggle_practice_voice() -> void:
+	if not practice_active():
+		return
+	choose_mode(not with_voice or voice_failed())
+
+func toggle_practice_text() -> void:
+	if not entry or in_menu or voice_only():
+		return
+	if entry.visible and entry.has_focus():
+		entry.release_focus()
+		entry.hide()
+	else:
+		entry.show()
+		entry.grab_focus()
+	refresh()
+
 func refresh() -> void:
-	var failed := voice_failed()
+	var failed := voice_only() and voice_failed()
 	for key: String in buttons:
 		var b: Button = buttons[key]
 		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel"] or campaign_menu_button(key)
-		var accessible := in_menu or not with_voice or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill"]
+		var accessible := in_menu or not voice_only() or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill"]
 		b.mouse_filter = Control.MOUSE_FILTER_STOP if accessible else Control.MOUSE_FILTER_IGNORE
 		b.focus_mode = Control.FOCUS_ALL if accessible else Control.FOCUS_NONE
 		if menu_key:
@@ -1023,21 +1114,29 @@ func refresh() -> void:
 			b.hide()
 		else:
 			b.visible = not orders_tab or b.position.x < 1280
-	if entry and (with_voice or in_menu):
+	if entry and (voice_only() or in_menu):
+		entry.release_focus()
 		entry.hide()
+	for key: String in ["practice_text","practice_mic","practice_exit","practice_focus","practice_refill"]:
+		buttons[key].visible = practice_active()
 	if in_menu:
-		buttons.practice_refill.hide()
 		refresh_campaign_menu()
 		queue_redraw()
 		return
-	buttons.practice_refill.visible = not practice_mode.is_empty() and not ended and not paused and (not entry or not entry.visible)
+	buttons.practice_text.disabled = not is_instance_valid(entry)
+	buttons.practice_mic.disabled = not has_node("Voice")
+	buttons.practice_text.tooltip_text = "Текстовый приказ работает даже с включённым микрофоном"
+	buttons.practice_mic.text = "Микр. · F3" if not with_voice else ("Повтор · F3" if voice_failed() else "Выкл. · F3")
+	buttons.practice_mic.tooltip_text = voice_detail if not voice_detail.is_empty() else "Необязательно: можно продолжать щёлкать мышью"
+	buttons.practice_focus.visible = practice_active() and practice_mode == "guided" and not paused and not ended and not accepts_heat() and not practice_step_key().is_empty()
+	buttons.practice_refill.visible = practice_active() and not ended and not paused and (not entry or not entry.visible)
 	buttons.retry.visible = failed
 	buttons.offline.visible = failed
 	buttons.exit.visible = failed
 	buttons.exit.position = Vector2(310,-47)
 	buttons.menu.visible = (paused or ended) and not show_help
 	buttons.audio_pause.visible = paused and not ended and not show_help
-	buttons.support.visible = not with_voice and accepts_heat() and not paused
+	buttons.support.visible = not voice_only() and accepts_heat() and not paused
 	buttons.speed.text = "×%d" % pace
 	buttons.speed.disabled = wave.index >= wave.limit or ended
 	buttons.help.text = "×" if show_help else "?"
@@ -1089,13 +1188,13 @@ func refresh() -> void:
 		buttons.skill.tooltip_text = data[2]
 		buttons.skill.icon = skill_icons.get(t.kind)
 		buttons.skill.disabled = not wave.active or t.recharge > 0 or paused or ended or phase == "last_directive" or t.profile.level < 3
-	buttons.directive.visible = not show_help and not with_voice and phase == "last_directive" and not paused
+	buttons.directive.visible = not show_help and not voice_only() and phase == "last_directive" and not paused
 	buttons.pause.text = "Продолжить" if paused else "Пауза"
 	buttons.start.disabled = ended or paused or wave.active
 	buttons.start.text = "Волна %d / %d" % [wave.index,wave.limit] if wave.active or ended else "Начать волну %d" % (wave.index+1)
 	for key: String in Tower.DATA:
 		buttons[key].visible = not t and not orders_tab
-		buttons[key].disabled = paused or ended or wave.index == wave.limit or t != null
+		buttons[key].disabled = paused or ended or wave.index == wave.limit or t != null or (practice_active() and money < int(Tower.DATA[key][0]))
 	buttons.upgrade.disabled = wave.index == wave.limit or paused or ended or not t or not t.can_upgrade() or money < t.price()
 	buttons.upgrade.text = "Усилить" if not t else ("Максимум" if t.profile.level == 3 else ("Выберите путь ↑" if t.branch_choices_available() else "Усилить    ·    %d" % t.price()))
 	buttons.mode.disabled = phase == "last_directive" or paused or ended or not t or t.kind == "radar_tower"
@@ -1233,7 +1332,7 @@ func draw_board() -> void:
 	draw_rect(Rect2(base,Vector2(92,34)),INK)
 	note(base.x+12,base.y+25,"ШТАБ",20,GOLD)
 	var t: Tower = towers.get(selected)
-	if not with_voice:
+	if not with_voice and not practice_active():
 		note(12,-20,MAPS[map_id] + " · F2",16,GOLD)
 	if ghost:
 		var point: Vector2 = SLOTS[map_id][ghost_slot]
@@ -1478,7 +1577,7 @@ func clear_preview() -> void:
 
 func preview(kind: String) -> void:
 	clear_preview()
-	if in_menu or with_voice or paused or ended or orders_tab or show_help or wave.index >= wave.limit or towers.has(selected):
+	if in_menu or voice_only() or paused or ended or orders_tab or show_help or wave.index >= wave.limit or towers.has(selected):
 		return
 	ghost = diorama.instance_for("towers/%s_0" % kind)
 	if ghost:
@@ -1555,7 +1654,7 @@ func draw_guidance() -> void:
 		guide_text(130,"Приказы · " + MAPS[map_id],GOLD)
 		for i: int in lines.size():
 			guide_text(183+i*42,lines[i],PAPER)
-		guide_text(573,"Закрыть помощь" if with_voice else "F2 · Текстовый приказ     Esc · Закрыть помощь",GOLD)
+		guide_text(573,"Закрыть помощь" if voice_only() else "F2 · Текстовый приказ     Esc · Закрыть помощь",GOLD)
 		return
 	if step < 0 or paused or ended or orders_tab or (entry and entry.visible):
 		return
@@ -1566,6 +1665,8 @@ func draw_guidance() -> void:
 	var b: Button = buttons[["mg_nest","start","upgrade"][step]]
 	if b.visible and (step == 1 or selected == lesson_slot()):
 		overlay.draw_rect(Rect2(b.position,b.size).grow(2),GOLD,false,3)
+	if voice_transcript_visible():
+		return
 	overlay.draw_rect(Rect2(12,694,765,48),INK)
 	var skip := "    ·    «Понятно» для пропуска" if with_voice else ""
 	overlay.draw_string(ThemeDB.fallback_font,Vector2(32,726),"%d / 3    %s%s" % [step+1,phrases[step],skip],HORIZONTAL_ALIGNMENT_LEFT,735,20,GOLD)
@@ -1713,11 +1814,22 @@ func draw_campaign_after_scene() -> void:
 		overlay_story_wrap(Vector2(230,y+5),820,campaign_unlocks,15,Color("a7dbdf"))
 
 func practice_wave_cleared(_index: int) -> void:
-	if practice_mode.is_empty():
+	if not practice_active():
 		return
 	practice_flags["cleared"] = true
 	# Keep practice flow user-controlled; the standard Start button still works.
 	wave.preparation = 1000000.0
+	update_practice()
+
+func practice_wave_started(_index: int) -> void:
+	if practice_active():
+		practice_flags["started"] = true
+		update_practice()
+
+func practice_action_done(_command: Dictionary) -> void:
+	if practice_active():
+		update_practice()
+		refresh()
 
 func practice_refill() -> void:
 	if not practice_mode.is_empty() and not in_menu and not ended and not paused:
@@ -1736,12 +1848,136 @@ func update_practice() -> void:
 			practice_flags["branch"] = true
 	if wave.index > 0:
 		practice_flags["started"] = true
-	if practice_flags.size() >= 5 and not campaign.training_completed:
-		campaign.complete_training()
+	if practice_flags.size() >= PRACTICE_STEPS.size() and not practice_reward_shown:
+		practice_reward_shown = true
+		if not campaign.training_completed:
+			campaign.complete_training()
 		message = "Все учебные задачи выполнены"
 		var radio := get_node_or_null("Radio")
 		if radio and radio.has_method("announce_context"):
 			radio.call("announce_context","training_done")
+
+func practice_step_key() -> String:
+	for key: String in PRACTICE_STEPS:
+		if not practice_flags.has(key):
+			return key
+	return ""
+
+func practice_target_slot() -> String:
+	if not practice_active() or not SLOTS.has(map_id):
+		return ""
+	var key := practice_step_key()
+	if key not in ["placed","upgraded","branch"]:
+		return ""
+	var ordered := [selected]
+	for slot: String in SLOTS[map_id]:
+		if slot != selected:
+			ordered.append(slot)
+	for slot: String in ordered:
+		if not SLOTS[map_id].has(slot):
+			continue
+		var t: Tower = towers.get(slot)
+		if key == "placed" and not t:
+			return slot
+		if key == "upgraded" and t and t.integrity > 0 and t.profile.level == 0:
+			return slot
+		if key == "branch" and t and t.integrity > 0 and t.branch_choices_available():
+			return slot
+	for slot: String in ordered:
+		var t: Tower = towers.get(slot)
+		if t and t.integrity <= 0 and ((key == "upgraded" and t.profile.level == 0) or (key == "branch" and t.profile.level == 1)):
+			return slot
+	# If the player sold its first tower, recover via another placement.
+	if key == "branch":
+		for slot: String in ordered:
+			var t: Tower = towers.get(slot)
+			if t and t.profile.level == 0:
+				return slot
+	for slot: String in ordered:
+		if not towers.has(slot) and SLOTS[map_id].has(slot):
+			return slot
+	return selected
+
+func practice_action_key() -> String:
+	# A completed milestone stays done; help reconstruct prerequisites if
+	# the player has since sold or lost the relevant tower.
+	var key := practice_step_key()
+	if key not in ["placed","upgraded","branch"]:
+		return key
+	var t: Tower = towers.get(practice_target_slot())
+	if t and t.integrity <= 0:
+		return "refill" if money < t.repair_price() else "repair"
+	if not t:
+		return "refill" if money < int(Tower.DATA["mg_nest"][0]) else "placed"
+	if money < t.price():
+		return "refill"
+	if key == "branch" and t.profile.level == 0:
+		return "upgraded"
+	return key
+
+func practice_focus_step() -> void:
+	if not practice_active() or ended or paused:
+		return
+	var slot := practice_target_slot()
+	if not slot.is_empty():
+		selected = slot
+		clear_preview()
+	message = practice_step_hint()
+	refresh()
+	queue_redraw()
+
+func practice_step_hint() -> String:
+	if ended:
+		return "Нажмите «Заново» и попробуйте ещё раз." if not practice_reward_shown else "Зачёт сохранён. Можно повторить полигон."
+	if paused:
+		return "Пауза · нажмите «Продолжить»."
+	var slot := practice_target_slot()
+	var place: String = NAMES.get(slot,"площадка")
+	var target: String = {"mill":"мельницу","hill":"высоту"}.get(slot,place.to_lower())
+	match practice_action_key():
+		"repair":
+			return "Клик «%s» → «Восстановить» справа." % place
+		"refill":
+			return "Не хватает кредитов. Нажмите «Пополнить до 1500»."
+		"placed":
+			return "Клик «%s» → «Пулемёт» справа. Или: «Пулемёт на %s»." % [place,target]
+		"upgraded":
+			return "Клик «%s» → «Усилить» справа. Или: «Усиль %s»." % [place,target]
+		"branch":
+			return "Клик «%s» → выберите одну из двух веток справа." % place
+		"started":
+			return "Нажмите «Начать волну 1» вверху справа."
+		"cleared":
+			return "Дождитесь конца волны. Можно улучшаться и пополнять бюджет."
+	return "✓ Все задания пройдены. Продолжайте в свободном режиме."
+
+func draw_practice_guidance() -> void:
+	if not practice_active() or practice_mode != "guided" or paused or ended or show_help:
+		return
+	var slot := practice_target_slot()
+	if not slot.is_empty():
+		var point: Vector2 = SLOTS[map_id].get(slot,Vector2.ZERO)
+		# The oblique presentation exposes this helper; the legacy map is a
+		# one-to-one projection. Only the visual halo uses screen coordinates.
+		if has_method("board_to_screen"):
+			point = call("board_to_screen",point)
+		overlay.draw_arc(point,44,0,TAU,48,Color("ffe5a0"),3.0,true)
+		overlay.draw_line(point+Vector2(-9,-54),point+Vector2(0,-45),GOLD,3,true)
+		overlay.draw_line(point+Vector2(0,-45),point+Vector2(9,-54),GOLD,3,true)
+	if not slot.is_empty() and selected != slot:
+		return
+	var keys: Array[String] = []
+	match practice_action_key():
+		"repair": keys = ["repair"]
+		"refill": keys = ["practice_refill"]
+		"placed": keys = ["mg_nest"]
+		"upgraded": keys = ["upgrade"]
+		"branch": keys = ["power","speed_branch"]
+		"started": keys = ["start"]
+	for button_key: String in keys:
+		var b: Button = buttons[button_key]
+		if b.visible and not b.disabled:
+			overlay.draw_rect(Rect2(b.position,b.size).grow(3),Color("ffe5a0"),false,3)
 
 func draw_task_panel() -> void:
 	if orders_tab:
@@ -1755,19 +1991,13 @@ func draw_task_panel() -> void:
 		detail = data.task + "  [%d/%d]" % [mini(value,data.goal),data.goal]
 		if not campaign_result.is_empty():
 			detail = campaign_result
-	elif not practice_mode.is_empty():
-		var labels := ["Постройте любую башню","Улучшите её","Выберите одну из двух веток","Запустите волну","Завершите первую волну"]
-		var keys := ["placed","upgraded","branch","started","cleared"]
-		title = "ПОЛИГОН · %d / 5" % practice_flags.size()
-		if practice_mode == "guided":
-			var next := "✓ Все задания пройдены. Продолжайте в свободном режиме."
-			for i: int in keys.size():
-				if not practice_flags.has(keys[i]):
-					next = labels[i]
-					break
-			detail = next
-		else:
-			detail = "Свободный бюджет · волны по кнопке · зачёт %d / 5" % practice_flags.size()
+	elif practice_active():
+		var label := "ПОШАГОВЫЙ ПОЛИГОН" if practice_mode == "guided" else "СВОБОДНЫЙ ПОЛИГОН"
+		title = "%s · %d / 5 · мышь и F2 доступны" % [label,practice_flags.size()]
+		if voice_failed():
+			title += " · микрофон необязателен"
+		detail = practice_step_hint() if practice_mode == "guided" or ended or paused else "Выбирайте площадку, затем действие справа. Волны по кнопке."
+		draw_practice_guidance()
 	else:
 		return
 	var panel := Rect2(12,633,858,53)

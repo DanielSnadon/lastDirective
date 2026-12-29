@@ -31,6 +31,7 @@ var last_interpretation := ""
 var _last_discarded := 0
 const CONTINUATION_MS := 2500
 var _pending_prefix := ""
+var _pending_kind := ""
 var _pending_epoch := -1
 var _pending_until := 0
 var _bus := ""
@@ -331,6 +332,7 @@ func submit_text(phrase: String) -> void:
 
 func _clear_continuation() -> void:
 	_pending_prefix = ""
+	_pending_kind = ""
 	_pending_epoch = -1
 	_pending_until = 0
 
@@ -366,25 +368,44 @@ func _dispatch(raw: String, spoken: bool) -> void:
 			return
 
 	var actions: Array[Dictionary] = _parser.parse_utterance(raw,_map,combat)
-	# If Vosk finalizes an obvious command before the position is spoken,
-	# keep a short-lived explicit prefix. It never executes by itself.
+	# The bundled offline worker emits endpointed finals, not partial
+	# hypotheses. If one complete object or place arrives alone, retain it
+	# for a short window; only its exact complementary fragment can join.
+	# Never guess which building the player intended from a location alone.
 	var joined := false
 	if spoken and actions.is_empty() and not _pending_prefix.is_empty() and _pending_epoch == _generation and Time.get_ticks_msec() <= _pending_until:
-		var place := _parser.continuation_place(raw,_map)
-		if place != "":
-			var combined: Array[Dictionary] = _parser.parse_utterance(_pending_prefix+" на "+place,_map,combat)
-			if combined.size() == 1:
-				actions = combined
-				joined = true
+		var combined: Array[Dictionary] = []
+		if _pending_kind == "place":
+			var object := _parser.continuation_object(raw,_map)
+			if object != "":
+				combined = _parser.parse_utterance(object+" на "+_pending_prefix,_map,combat)
+		else:
+			var place := _parser.continuation_place(raw,_map,_pending_kind == "object")
+			if place != "":
+				combined = _parser.parse_utterance(_pending_prefix+" на "+place,_map,combat)
+		if combined.size() == 1:
+			actions = combined
+			joined = true
 	_clear_continuation()
 	if actions.is_empty():
+		var hint := "Не понял · назовите башню и позицию"
 		if spoken:
 			var prefix := _parser.incomplete_prefix(raw,_map)
 			if prefix != "":
 				_pending_prefix = prefix
+				var object := _parser.object_label(prefix,_map)
+				_pending_kind = "object" if object != "" else "action"
+				hint = "Распознал начало: %s · назовите позицию" % object if object != "" else "Распознал начало · назовите позицию"
+			else:
+				var place := _parser.continuation_place(raw,_map,true,true)
+				if place != "":
+					_pending_prefix = place
+					_pending_kind = "place"
+					hint = "Распознал позицию: %s · назовите башню" % _parser.place_label(place,_map)
+			if _pending_prefix != "":
 				_pending_epoch = _generation
 				_pending_until = Time.get_ticks_msec() + CONTINUATION_MS
-		_publish_interpretation("Распознал начало · назовите позицию" if not _pending_prefix.is_empty() else "Не понял · уточните действие и позицию")
+		_publish_interpretation(hint)
 		var empty := {"action":"none","target":"","tower_type":"","ability_name":""}
 		if spoken:
 			command_parsed.emit(empty)
@@ -396,10 +417,14 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	# final window may invalidate the transcript partway through dispatch.
 	var epoch := _generation
 	var labels := PackedStringArray()
+	var corrections := PackedStringArray()
 	for action: Dictionary in actions:
 		if epoch != _generation or _menu or _phase == "last_directive":
 			break
 		labels.append(action.label)
+		var correction: String = action.get("correction","")
+		if correction != "" and correction not in corrections:
+			corrections.append(correction)
 		match action.kind:
 			"tactic":
 				tactical_requested.emit(action.action,action.arg)
@@ -422,6 +447,8 @@ func _dispatch(raw: String, spoken: bool) -> void:
 		var report := ("Распознано (%d): " % labels.size()) + " → ".join(labels)
 		if joined:
 			report += " · из двух фраз"
+		if not corrections.is_empty():
+			report += " · поправка: " + ", ".join(corrections)
 		if _parser.skipped_fragments > 0:
 			report += " · пропущено %d" % _parser.skipped_fragments
 		if labels.size() < actions.size():
@@ -431,8 +458,9 @@ func _dispatch(raw: String, spoken: bool) -> void:
 
 func _process(delta: float) -> void:
 	if not _pending_prefix.is_empty() and (_pending_epoch != _generation or Time.get_ticks_msec() > _pending_until):
+		var place_first := _pending_kind == "place"
 		_clear_continuation()
-		_publish_interpretation("Позиция не названа · повторите приказ")
+		_publish_interpretation("Башня не названа · повторите приказ" if place_first else "Позиция не названа · повторите приказ")
 	if _allowed and _mic and Time.get_ticks_msec() >= _next_check:
 		_next_check = Time.get_ticks_msec() + 1000
 		if not AudioServer.get_input_device_list().has(_preferred) or (_preferred != "Default" and AudioServer.input_device != _preferred):

@@ -89,6 +89,33 @@ func run() -> void:
 	for item: Array in positive:
 		var actual := keys(parser.parse_utterance(item[0],"river"))
 		check(actual == item[1],"%s: expected %s, got %s" % [item[0],item[1],actual])
+	# Finalized transcripts resembling the player's reported Windows errors.
+	# Every shortened/glued variant still has one exact object and one place.
+	var slurred := ["пулемёт на мост","пулемёт на пост","пуле мет на пост","пулемётнамост","пулеметнапост",
+		"пулемет мост","пулемет пост","поставьпулемётнапост","напостпулемёт","напостпоставьпулемет",
+		"мне нужен пулемет на пост","мне бы пулемёт на мост","ну короче пожалуйста пулемёт на пост",
+		"пулимет на мост","полемет на мост","пулемёт, на мосту"]
+	for phrase: String in slurred:
+		var accepted := parser.parse_utterance(phrase,"river")
+		check(keys(accepted) == ["build:bridge:mg_nest"],"Slurred: "+phrase)
+		check(parser.parse_utterance(phrase,"port").is_empty(),"Wrong map: "+phrase)
+	var correction := parser.parse_utterance("пулемёт на пост","river")
+	check(correction.size() == 1 and correction[0].get("correction","").contains("«пост»"),"visible location correction")
+	check(keys(parser.parse_utterance("пулемёт на пост потом улучши его","river")) == ["build:bridge:mg_nest","upgrade:bridge:"],"corrected location stays local to the same instruction")
+	for phrase: String in ["пост","напост","на мост","пулемёт","непулемётнамост","непоставьпулемётнамост",
+		"поставьнепулемётнамост","пулемет намост и пост","пулемёт напост и брод","пулемёт у поста и у склада",
+		"Мне нравится пулемёт на посту","Каньон. Все посты на связи.","Пост подготовлен.","Вид на пост",
+		"Пулемёт на посту хорошо работает","я видел пулемёт на посту","я не хочу пулемёт на мост"]:
+		check(parser.parse_utterance(phrase,"river",false).is_empty(),"Slurred reject: "+phrase)
+		check(parser.parse_utterance(phrase,"river",true).is_empty(),"Slurred combat reject: "+phrase)
+	# If the radio-captions update is present, also verify the exact lines
+	# the fictional announcer can emit (both map vocabularies, both phases).
+	if ResourceLoader.exists("res://scripts/audio/radio_transcripts.gd"):
+		var radio_script: Script = load("res://scripts/audio/radio_transcripts.gd")
+		for line: Array in radio_script.get_script_constant_map()["LINES"].values():
+			for m: String in ["river","port"]:
+				for c: bool in [false,true]:
+					check(parser.parse_utterance(line[1],m,c).is_empty(),"Radio reject: "+line[1])
 	var port_cases: Array = [
 		["Выставь пвошку возле маячка",["build:beacon:aa_gun"]],
 		["У причальчика поставь пулемётную точку",["build:pier:mg_nest"]],
@@ -174,6 +201,45 @@ func run() -> void:
 	voice._on_final(1.0,"не ставь радар",voice._generation)
 	voice._on_final(1.0,"на причал",voice._generation)
 	check(events == ["speech:none::","speech:none::"],"negative prefix never held")
+	# Both directions of a short endpoint split; no guessed object if the
+	# recognizer only heard «на мост». Full new commands remain independent.
+	voice._on_map_changed("river")
+	events.clear()
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	check(events == ["speech:none::"] and voice.last_interpretation.contains("Пулемёт"),"building alone asks for position")
+	voice._on_final(1.0,"напост",voice._generation)
+	check(events == ["speech:none::","speech:build:bridge:mg_nest"] and voice.last_interpretation.contains("из двух фраз") and voice.last_interpretation.contains("«пост»"),"clipped object and corrected glued place")
+	events.clear()
+	voice._on_final(1.0,"на мост",voice._generation)
+	check(events == ["speech:none::"] and voice.last_interpretation.begins_with("Распознал позицию"),"position alone asks for object")
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	check(events == ["speech:none::","speech:build:bridge:mg_nest"],"exact object closes reverse split")
+	events.clear()
+	voice._on_final(1.0,"напост",voice._generation)
+	voice._on_final(1.0,"поставь радар",voice._generation)
+	check(events == ["speech:none::","speech:none::"] and voice.last_interpretation.contains("Радар"),"new explicit request replaces position-first fragment")
+	voice._on_final(1.0,"на склад",voice._generation)
+	check(events == ["speech:none::","speech:none::","speech:build:depot:radar_tower"],"new explicit request gets its own position")
+	events.clear()
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	voice._on_final(1.0,"не на мост",voice._generation)
+	check(events == ["speech:none::","speech:none::"],"negated second part cancels split")
+	events.clear()
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	voice._on_final(1.0,"на мост и брод",voice._generation)
+	check(events == ["speech:none::","speech:none::"],"ambiguous second part cancels split")
+	events.clear()
+	voice._on_final(1.0,"на мост",voice._generation)
+	voice._pending_until = Time.get_ticks_msec()-1
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	check(events == ["speech:none::","speech:none::"],"expired reverse fragment")
+	voice._on_map_changed("port")
+	events.clear()
+	voice._on_final(1.0,"напост",voice._generation)
+	check(events == ["speech:none::"] and not voice.last_interpretation.begins_with("Распознал позицию"),"corrected location only exists on river family")
+	voice._on_final(1.0,"пулемёт",voice._generation)
+	voice._on_final(1.0,"у причала",voice._generation)
+	check(events == ["speech:none::","speech:none::","speech:build:pier:mg_nest"],"literal port continuation still works")
 	events.clear()
 	voice._on_finale_phase_changed("buildup")
 	voice._on_final(1.0,"так держать мы справимся не сдаемся",voice._generation)

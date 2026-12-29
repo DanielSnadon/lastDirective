@@ -9,7 +9,7 @@ const NEGATIVE := ["не","нет","нельзя","никогда","без","е�
 const EXCLUSIVE := ["снеси","снести","демонтируй","демонтировать","убери","подтверждаю","подтвердить","отмена","снос","сноса"]
 const BUILD_VERBS := {
 	"поставь":"build","построй":"build","ставь":"build","установи":"build",
-	"поставить":"build","построить":"build","ставим":"build","строим":"build","строй":"build","стройте":"build","возведи":"build","сооруди":"build","создай":"build","поставим":"build","установим":"build","выставь":"build","расставь":"build","строить":"build","построим":"build","добавь":"build","установить":"build","размести":"build",
+	"поставить":"build","построить":"build","ставим":"build","строим":"build","строй":"build","стройте":"build","возведи":"build","сооруди":"build","создай":"build","поставим":"build","установим":"build","выставь":"build","расставь":"build","строить":"build","построим":"build","добавь":"build","установить":"build","размести":"build","сделай":"build","собери":"build","помести":"build",
 	"вызови":"ability","дай":"ability","накрой":"ability","нанеси":"ability","вызвать":"ability","используй":"ability","применить":"ability","примени":"ability","задействуй":"ability","запусти способность":"ability","вызов":"ability",
 }
 const TARGET_VERBS := {
@@ -26,7 +26,7 @@ const TARGET_VERBS := {
 const OBJECT_ALIASES := {
 	"элитка":"aa_gun","элитку":"aa_gun","ракетка":"aa_gun","ракетку":"aa_gun",
 	"зенит":"aa_gun","зенитную":"aa_gun","зенитная":"aa_gun","зенитную установку":"aa_gun","зенитную башню":"aa_gun","зенитная установка":"aa_gun","зенитная башня":"aa_gun","зенитную турель":"aa_gun","зенитный расчет":"aa_gun","башню пво":"aa_gun","пвошку":"aa_gun","пвошка":"aa_gun","зениточка":"aa_gun","зениточку":"aa_gun",
-	"пулеметку":"mg_nest","пулеметную башню":"mg_nest","пулеметчик":"mg_nest","пулеметчика":"mg_nest","пулеметное укрепление":"mg_nest","пулеметную турель":"mg_nest","пулеметную позицию":"mg_nest","пулеметную точку":"mg_nest",
+	"пулеметку":"mg_nest","пулимет":"mg_nest","полемет":"mg_nest","пулимету":"mg_nest","пулеметную башню":"mg_nest","пулеметчик":"mg_nest","пулеметчика":"mg_nest","пулеметное укрепление":"mg_nest","пулеметную турель":"mg_nest","пулеметную позицию":"mg_nest","пулеметную точку":"mg_nest",
 	"минометчик":"mortar","минометчика":"mortar","минометную башню":"mortar","минометную установку":"mortar","минометную позицию":"mortar",
 	"противотанковая пушка":"at_gun","противотанковая":"at_gun","противотанковую":"at_gun","башню с пушкой":"at_gun","пушечную башню":"at_gun","пушечную турель":"at_gun","противотанковое орудие":"at_gun",
 	"радиолокатор":"radar_tower","радиолокационную башню":"radar_tower","катушку":"tesla","катушка":"tesla","радарную башню":"radar_tower","башню радара":"radar_tower","радарную установку":"radar_tower","катушка теслы":"tesla","теслу башню":"tesla","тесла башню":"tesla","электробашню":"tesla",
@@ -57,6 +57,11 @@ const PLACE_ALIASES := {
 	"river":{"мостик":"bridge","мостика":"bridge","мостике":"bridge","мостику":"bridge","старая мельница":"mill","старой мельницы":"mill","старой мельнице":"mill","вышка на холме":"hill","холмик":"hill","холмике":"hill","холмика":"hill","складик":"depot","складике":"depot","складика":"depot","складику":"depot","депо":"depot","вход":"gate","входе":"gate","входа":"gate","выход":"gate","выхода":"gate","выезде":"gate","выезд":"gate","выезда":"gate"},
 	"port":{"причальчик":"pier","причальчике":"pier","причальчика":"pier","пирсик":"pier","пирсике":"pier","старый ангар":"hangar","старом ангаре":"hangar","старого ангара":"hangar","маячок":"beacon","маячке":"beacon","маячка":"beacon","башня маяка":"beacon","портовый кран":"crane","портового крана":"crane","портовом кране":"crane","доковый склад":"dock","докового склада":"dock","доковом складе":"dock","крепость":"fort","крепости":"fort","крепостью":"fort"}
 }
+# High-frequency STT substitution observed in the game. It is not a map
+# name or a valid standalone command, only a correction inside a bounded
+# object/location clause (and a short, explicit voice continuation).
+const HEARD_PLACES := {"river":{"пост":"bridge","поста":"bridge","посту":"bridge","посте":"bridge","постом":"bridge"},"port":{}}
+const REQUEST_LEADS := ["мне нужен","мне нужна","мне нужно","мне бы","мне хотелось","я хочу","хочу","нужен","нужна","можно","я бы хотел","я бы хотела","дайте мне"]
 const NAMED_BRANCHES := {
 	"импульс":"branch_power","импульса":"branch_power","метеор":"branch_power","метеора":"branch_power","призма":"branch_power","призму":"branch_power","призмы":"branch_power","титан":"branch_power","титана":"branch_power","маяк":"branch_power","маяка":"branch_power","молния":"branch_power","молнию":"branch_power","молнии":"branch_power","фокус":"branch_power","фокуса":"branch_power",
 	"шквал":"branch_speed","шквала":"branch_speed","иней":"branch_speed","инея":"branch_speed","рой":"branch_speed","роя":"branch_speed","купол":"branch_speed","купола":"branch_speed","полюс":"branch_speed","полюса":"branch_speed","эхо":"branch_speed",
@@ -64,7 +69,7 @@ const NAMED_BRANCHES := {
 	"темп":"branch_speed","темпа":"branch_speed","скорость":"branch_speed","скорости":"branch_speed","на скорость":"branch_speed","охват":"branch_speed","охвата":"branch_speed"
 }
 const BRANCH_PREFIXES := ["путь ","ветка ","ветку ","специализацию ","выбери путь ","выбери ветку ","выбери специализацию ","возьми путь ","возьми ветку "]
-const EXPLICIT_ANCHORS := ["поставь","построй","ставь","установи","строй","добавь","размести","возведи","сооруди","создай","выставь","расставь","вызови","дай","накрой","нанеси","примени","используй","улучши","усиль","прокачай","апгрейдни","повысь","подними","активируй","включи","выбери","выдели","смени","отправь","пошли","начни","запусти","начинай","покажи","закрой","открой","верни","вернись","останови","возобнови","продолжи","переключи","замедли","ускорь"]
+const EXPLICIT_ANCHORS := ["поставь","построй","ставь","установи","строй","добавь","размести","возведи","сооруди","создай","выставь","расставь","сделай","собери","помести","вызови","дай","накрой","нанеси","примени","используй","улучши","усиль","прокачай","апгрейдни","повысь","подними","активируй","включи","выбери","выдели","смени","отправь","пошли","начни","запусти","начинай","покажи","закрой","открой","верни","вернись","останови","возобнови","продолжи","переключи","замедли","ускорь"]
 
 const LABELS := {
 	"bridge":"мост","mill":"мельница","ford":"брод","hill":"высота","depot":"склад","gate":"ворота",
@@ -116,6 +121,8 @@ func interpret(raw: String, map_id: String, allow_short: bool = false) -> Array[
 	for word: String in tokens:
 		if word in NEGATIVE or word in EXCLUSIVE:
 			return out
+	if has_negated_anchor(whole):
+		return out
 	# A complete command is preferred over punctuation boundaries (a speaker
 	# may pause between the object and its location).
 	var direct := _single(whole,"")
@@ -188,7 +195,15 @@ func _clean(phrase: String) -> String:
 	for word: String in padded.split(" ",false):
 		if word not in FILLERS:
 			kept.append(word)
-	return " ".join(kept)
+	var cleaned := " ".join(kept)
+	# Restrict bare conversational requests to a leading wrapper; do not
+	# strip ordinary nouns/subjects from inside descriptions or quotes.
+	for lead: String in REQUEST_LEADS:
+		if cleaned.begins_with(lead+" "):
+			return cleaned.trim_prefix(lead+" ").strip_edges()
+	if cleaned.begins_with("мне ") and (phrase.begins_with("мне надо ") or phrase.begins_with("мне нужно ")):
+		return cleaned.trim_prefix("мне ")
+	return cleaned
 
 
 func _segment(words: PackedStringArray, index: int, context: String) -> Array:
@@ -250,12 +265,50 @@ func _extract_explicit(words: PackedStringArray, context: String) -> Dictionary:
 	return found.values()[0] if found.size() == 1 else {}
 
 
+func _anchor_starts(value: String) -> bool:
+	# Guard negations even when STT glues «не» to the following word.
+	# Do not match arbitrary occurrences of the letters inside real words.
+	for forms: Dictionary in [BUILD_VERBS,TARGET_VERBS,_p.FORMS["build"],_p.FORMS["ability"],OBJECT_ALIASES,ABILITY_ALIASES,_p.FORMS["river"],_p.FORMS["port"],HEARD_PLACES["river"]]:
+		for form: String in forms:
+			if value.begins_with(form.replace(" ","")):
+				return true
+	return false
+
+
+func has_negated_anchor(phrase: String) -> bool:
+	var compact := phrase.replace(" ","")
+	for word: String in phrase.split(" ",false):
+		if word in ["не","нет","никогда","нельзя"]:
+			return true
+		if word.begins_with("не") and _anchor_starts(word.substr(2)):
+			return true
+	# A single glued token may place a negation after a verb or preposition;
+	# look only at complete dictionary boundaries, not at free substrings.
+	for prefix: String in BUILD_VERBS:
+		var marker := prefix.replace(" ","")+"не"
+		if compact.begins_with(marker) and _anchor_starts(compact.substr(marker.length())):
+			return true
+	for prep: String in PREPS:
+		var marker := prep+"не"
+		var pos := compact.find(marker)
+		if pos >= 0 and _anchor_starts(compact.substr(pos+marker.length())):
+			return true
+	return compact.begins_with("ненадо") or compact.begins_with("ненужно") or compact.begins_with("нельзя")
+
+
 func _orphan(words: PackedStringArray) -> bool:
 	# Exact vocabulary alone is not an instruction, and an orphan following
 	# a valid command often means the requested compound syntax is ambiguous.
 	for word: String in words:
-		if _p.FORMS["river"].has(word) or _p.FORMS["port"].has(word) or word in ["волна","волну","бой","старт","приказы","навык","умение","команда","команды","башню","башня","башни","башне","позицию","позиции","меню","справка","справку","помощь","карта","карты","карту","отряды","отрядов"] or _p.FORMS["build"].has(word) or _p.FORMS["ability"].has(word) or PLACE_ALIASES["river"].has(word) or PLACE_ALIASES["port"].has(word) or OBJECT_ALIASES.has(word) or ABILITY_ALIASES.has(word) or BUILD_VERBS.has(word) or TARGET_VERBS.has(word) or word in SEND_VERBS or UNIT_FORMS.has(word):
+		if _p.FORMS["river"].has(word) or _p.FORMS["port"].has(word) or word in ["волна","волну","бой","старт","приказы","навык","умение","команда","команды","башню","башня","башни","башне","позицию","позиции","меню","справка","справку","помощь","карта","карты","карту","отряды","отрядов"] or _p.FORMS["build"].has(word) or _p.FORMS["ability"].has(word) or PLACE_ALIASES["river"].has(word) or PLACE_ALIASES["port"].has(word) or OBJECT_ALIASES.has(word) or ABILITY_ALIASES.has(word) or BUILD_VERBS.has(word) or TARGET_VERBS.has(word) or word in SEND_VERBS or UNIT_FORMS.has(word) or HEARD_PLACES.get(_map,{}).has(word):
 			return true
+		# An unresolved glued «намост» is still game vocabulary. Do not
+		# silently execute the other half of an ambiguous instruction.
+		for prep: String in PREPS:
+			if word.begins_with(prep) and word.length() > prep.length()+2:
+				var place := word.trim_prefix(prep)
+				if _slot(place,false) != "" or _heard_place(place) != "":
+					return true
 	return false
 
 
@@ -319,7 +372,10 @@ func _parse_single(phrase: String, context: String) -> Dictionary:
 	var reverse := _reverse_target_order(words,context)
 	if not reverse.is_empty():
 		return reverse
-	return _object_order(words)
+	var object := _object_order(words)
+	if not object.is_empty():
+		return object
+	return _compact_order(phrase)
 
 
 func _reverse_target_order(words: PackedStringArray, context: String) -> Dictionary:
@@ -418,14 +474,95 @@ func _object_order(original: PackedStringArray) -> Dictionary:
 				start = i+1
 			_offer(found," ".join(words.slice(start))," ".join(words.slice(1,i)),f,true)
 	# With an explicit verb a preposition can be dropped, e.g.
-	# "поставь зенитку мост". Bare shortcuts stay phase-limited.
+	# "поставь зенитку мост". Bare ability shortcuts stay phase-limited.
 	if family != "" or _short:
 		var f := family if family != "" else "ability"
 		for i: int in range(1,words.size()):
 			_offer(found," ".join(words.slice(0,i))," ".join(words.slice(i)),f,false)
 			if family != "":
 				_offer(found," ".join(words.slice(i))," ".join(words.slice(0,i)),f,false)
+	# Without a verb OR preposition require exactly a known building name
+	# and a literal place (or the explicitly observed «пост» substitution).
+	# This supports clipped game speech, not a fuzzy match on two nouns.
+	if family == "" or family == "build":
+		for i: int in range(1,words.size()):
+			_offer_pair(found," ".join(words.slice(0,i))," ".join(words.slice(i)))
+			_offer_pair(found," ".join(words.slice(i))," ".join(words.slice(0,i)))
 	return found.values()[0] if found.size() == 1 else {}
+
+
+func _offer_pair(found: Dictionary, object: String, place: String) -> void:
+	if object.split(" ",false).size() > 4:
+		return
+	var id := _lexeme(object,_p.FORMS["build"],OBJECT_ALIASES,false)
+	var slot := _slot(place,false)
+	if slot == "":
+		slot = _heard_place(place)
+	if id == "" or slot == "":
+		return
+	var action := _order("build",slot,id)
+	if _heard_place(place) != "":
+		action["correction"] = "«%s» → «%s»" % [place,LABELS[slot]]
+	found[str(["build",slot,id])] = action
+
+
+func _compact_order(phrase: String) -> Dictionary:
+	# Vosk sometimes glues all words or a preposition to the next word.
+	# Match an entire compact utterance against known objects, a literal
+	# grammatical separator and a single map position. No substring search
+	# in arbitrary speech; no new fuzzy ability/maintenance shortcuts.
+	var text := phrase.replace(" ","")
+	if text.length() not in range(5,64) or has_negated_anchor(phrase):
+		return {}
+	var candidates := {}
+	var segments := [{"text":text,"family":""}]
+	for verb: String in BUILD_VERBS:
+		var compact_verb := verb.replace(" ","")
+		if text.begins_with(compact_verb):
+			segments.append({"text":text.trim_prefix(compact_verb),"family":BUILD_VERBS[verb]})
+		elif text.ends_with(compact_verb):
+			segments.append({"text":text.trim_suffix(compact_verb),"family":BUILD_VERBS[verb]})
+	for item: Dictionary in segments:
+		var body: String = item.text
+		var family: String = item.family
+		for prep: String in PREPS:
+			# object+preposition+place; only an exact object can justify a
+			# compact correction of the location.
+			var at := body.find(prep,3)
+			while at >= 3 and at < body.length()-prep.length()-2:
+				var object := body.left(at)
+				var place := body.substr(at+prep.length())
+				_offer_compact(candidates,object,place,family)
+				at = body.find(prep,at+1)
+			if body.begins_with(prep):
+				body = body.trim_prefix(prep)
+				for end: int in range(3,body.length()-2):
+					var place := body.left(end)
+					var object := body.substr(end)
+					_offer_compact(candidates,object,place,family)
+					for verb: String in BUILD_VERBS:
+						var compact_verb := verb.replace(" ","")
+						if object.begins_with(compact_verb) and (family == "" or family == BUILD_VERBS[verb]):
+							_offer_compact(candidates,object.trim_prefix(compact_verb),place,BUILD_VERBS[verb])
+				body = prep+body
+	return candidates.values()[0] if candidates.size() == 1 else {}
+
+
+func _offer_compact(found: Dictionary, object: String, place: String, family: String) -> void:
+	var families := [family] if family != "" else ["build","ability"]
+	for kind: String in families:
+		var id := _lexeme(object,_p.FORMS[kind],OBJECT_ALIASES if kind == "build" else ABILITY_ALIASES,false)
+		if id == "":
+			continue
+		var slot := _slot(place,false)
+		if slot == "":
+			slot = _heard_place(place)
+		if slot == "":
+			continue
+		var action := _order(kind,slot,id)
+		if _heard_place(place) != "":
+			action["correction"] = "«%s» → «%s»" % [place,LABELS[slot]]
+		found[str([kind,slot,id])] = action
 
 
 func _offer(result: Dictionary, object: String, place: String, family: String, has_prep: bool) -> void:
@@ -444,15 +581,25 @@ func _offer(result: Dictionary, object: String, place: String, family: String, h
 		var id := _lexeme(object,_p.FORMS[kind],aliases,exact_slot)
 		if id == "":
 			continue
-		result[str([kind,slot,id])] = _order(kind,slot,id)
+		var action := _order(kind,slot,id)
+		if _heard_place(place) != "":
+			action["correction"] = "«%s» → «%s»" % [place,LABELS[slot]]
+		result[str([kind,slot,id])] = action
+
+
+func _heard_place(phrase: String) -> String:
+	return HEARD_PLACES.get(_map,{}).get(phrase.replace(" ",""),"")
 
 
 func _slot(phrase: String, fuzzy: bool) -> String:
 	if phrase.is_empty() or phrase.split(" ",false).size() > 3:
 		return ""
 	var other := "port" if _map == "river" else "river"
-	if _lexeme(phrase,_p.FORMS[other],PLACE_ALIASES[other],false) != "":
+	if _lexeme(phrase,_p.FORMS[other],PLACE_ALIASES[other],false) != "" or HEARD_PLACES.get(other,{}).has(phrase.replace(" ","")):
 		return ""
+	var heard := _heard_place(phrase)
+	if fuzzy and heard != "":
+		return heard
 	return _lexeme(phrase,_p.FORMS[_map],PLACE_ALIASES[_map],fuzzy)
 
 
@@ -541,18 +688,54 @@ func _maintenance(request: Dictionary) -> Dictionary:
 		label += " · " + LABELS.get(request.slot_id,request.slot_id)
 	return {"kind":"maintenance","action":request.action,"arg":request.slot_id,"slot":request.slot_id,"label":label}
 
-func incomplete_prefix(raw: String, map_id: String) -> String:
+# Partial STT finals are never game commands by themselves. These helpers
+# only describe a single bounded fragment; Voice owns the short hold timer.
+func _fragment(raw: String, map_id: String, max_chars: int) -> String:
 	_map = _p.vocabulary(map_id)
-	if _map not in ["river","port"] or raw.length() > 100:
+	if _map not in ["river","port"] or raw.length() > max_chars:
 		return ""
 	var normalized: String = _p.normalize(raw)
+	if has_negated_anchor(normalized):
+		return ""
 	for word: String in normalized.split(" ",false):
 		if word in NEGATIVE or word in EXCLUSIVE or word in BREAKS:
 			return ""
-	var phrase := _clean(normalized)
-	var words := phrase.split(" ",false)
-	if words.is_empty() or words.size() > 6:
+	return _clean(normalized)
+
+
+func _building_fragment(phrase: String) -> String:
+	# Return the complete building name, including literal homophones,
+	# never a fuzzy guess. Compact spelling is permitted only on exact
+	# dictionary boundaries. A trailing preposition may be a Vosk cut.
+	var compact := phrase.replace(" ","")
+	if compact.is_empty() or compact.length() > 60:
 		return ""
+	var objects := [compact]
+	for prep: String in PREPS:
+		if compact.ends_with(prep) and compact.length() > prep.length()+2:
+			objects.append(compact.trim_suffix(prep))
+	for object: String in objects:
+		if _lexeme(object,_p.FORMS["build"],OBJECT_ALIASES,false) != "":
+			return object
+		for verb: String in BUILD_VERBS:
+			if BUILD_VERBS[verb] != "build":
+				continue
+			var glued := verb.replace(" ","")
+			if object.begins_with(glued) and _lexeme(object.trim_prefix(glued),_p.FORMS["build"],OBJECT_ALIASES,false) != "":
+				return object.trim_prefix(glued)
+	return ""
+
+
+func incomplete_prefix(raw: String, map_id: String) -> String:
+	var phrase := _fragment(raw,map_id,100)
+	var words := phrase.split(" ",false)
+	if phrase.is_empty() or words.is_empty() or words.size() > 6:
+		return ""
+	var building := _building_fragment(phrase)
+	if building != "":
+		# Both «поставь пулемёт» and just «пулемёт» can wait for
+		# a second worker final. The object alone cannot spend anything.
+		return building
 	if words[-1] in PREPS:
 		words.remove_at(words.size()-1)
 	phrase = " ".join(words)
@@ -569,16 +752,51 @@ func incomplete_prefix(raw: String, map_id: String) -> String:
 	return ""
 
 
-func continuation_place(raw: String, map_id: String) -> String:
-	_map = _p.vocabulary(map_id)
-	if _map not in ["river","port"] or raw.length() > 60:
+func continuation_object(raw: String, map_id: String) -> String:
+	var phrase := _fragment(raw,map_id,100)
+	# When a position came first, accept just a building name. An explicit
+	# new request («поставь радар») begins a new clause instead of being
+	# attached to a location from an earlier, possibly unrelated sentence.
+	var object := phrase.replace(" ", "")
+	return object if _lexeme(object,_p.FORMS["build"],OBJECT_ALIASES,false) != "" else ""
+
+
+func continuation_place(raw: String, map_id: String, heard := false, require_prep := false) -> String:
+	var phrase := _fragment(raw,map_id,60)
+	if phrase.is_empty():
 		return ""
-	var normalized: String = _p.normalize(raw)
-	for word: String in normalized.split(" ",false):
-		if word in NEGATIVE or word in EXCLUSIVE or word in BREAKS:
-			return ""
-	var words := _clean(normalized).split(" ",false)
-	if words.size() > 1 and words[0] in PREPS:
+	var words := phrase.split(" ",false)
+	var has_prep := words.size() > 1 and words[0] in PREPS
+	if has_prep:
 		words.remove_at(0)
 	var place := " ".join(words)
-	return place if _slot(place,false) != "" else ""
+	if (has_prep or not require_prep) and (_slot(place,false) != "" or (heard and _heard_place(place) != "")):
+		return place
+	# A glued continuation such as «намост» or «напост» still has to
+	# consume an exact preposition and known (or observed misheard) place.
+	if has_prep:
+		return ""
+	var compact := phrase.replace(" ","")
+	for prep: String in PREPS:
+		if compact.begins_with(prep):
+			place = compact.trim_prefix(prep)
+			if _slot(place,false) != "" or (heard and _heard_place(place) != ""):
+				return place
+	return ""
+
+
+func place_label(raw: String, map_id: String) -> String:
+	_map = _p.vocabulary(map_id)
+	if _map not in ["river","port"]:
+		return ""
+	var slot := _slot(raw,false)
+	if slot == "":
+		slot = _heard_place(raw)
+	return LABELS.get(slot,"")
+
+
+func object_label(raw: String, map_id: String) -> String:
+	_map = _p.vocabulary(map_id)
+	var object := _building_fragment(_p.normalize(raw))
+	var id := _lexeme(object,_p.FORMS["build"],OBJECT_ALIASES,false) if not object.is_empty() else ""
+	return LABELS.get(id,"")

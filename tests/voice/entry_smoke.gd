@@ -26,6 +26,16 @@ func run() -> void:
 		game.money = 1000
 		# A finalized synthetic transcript enters the exact same handler as
 		# the Windows Vosk worker; do not claim acoustic recognition here.
+		voice._on_final(1.0,"на мост",voice._generation)
+		check(not game.towers.has("bridge") and voice.last_interpretation.begins_with("Распознал позицию"),"incomplete heard place does not spend resources")
+		voice._on_final(1.0,"пулемёт",voice._generation)
+		check(game.towers.has("bridge") and game.towers.bridge.kind == "mg_nest","reported split transcript builds actual game object")
+		game.reset("river")
+		game.money = 1000
+		voice._on_final(1.0,"пулемёт на пост",voice._generation)
+		check(game.towers.has("bridge") and game.towers.bridge.kind == "mg_nest" and voice.last_interpretation.contains("«пост»"),"reported corrected transcript builds actual game object")
+		game.reset("river")
+		game.money = 1000
 		voice._on_final(1.0,"Ну поставь элитку у моста, потом прокачай ее",voice._generation)
 		check(game.towers.has("bridge"),"corrected object built via live game scene")
 		if game.towers.has("bridge"):

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const FreeSpeech := preload("free_speech.gd")
+const Coordinates := preload("coordinates.gd")
 var skipped_fragments := 0
 
 # Normalized forms from docs/commands.md.
@@ -67,8 +68,17 @@ func normalize(raw: String) -> String:
 	return _separator.sub(raw.to_lower().replace("ё", "е"), " ", true).strip_edges()
 
 
+func coordinate_id(raw: String) -> String:
+	return Coordinates.resolve(normalize(raw))
+
+
+func canonicalize_coordinates(normalized: String) -> String:
+	return Coordinates.canonicalize(normalized)
+
+
 # Maintenance never enters the approximate order matcher.
 func maintenance(phrase: String, map_id: String) -> Dictionary:
+	phrase = canonicalize_coordinates(phrase)
 	map_id = vocabulary(map_id)
 	if map_id not in ["river", "port"]:
 		return {}
@@ -78,9 +88,11 @@ func maintenance(phrase: String, map_id: String) -> Dictionary:
 		"отмена":
 			return {"action": "cancel", "slot_id": ""}
 	var words := phrase.split(" ")
-	if words.size() < 2 or not FORMS[map_id].has(words[-1]):
+	if words.size() < 2:
 		return {}
-	var slot: String = FORMS[map_id][words[-1]]
+	var slot: String = FORMS[map_id].get(words[-1], Coordinates.resolve(words[-1],false))
+	if slot == "":
+		return {}
 	match phrase.left(phrase.rfind(" ")):
 		"почини", "ремонт", "отремонтируй", "подлатай", "почини башню на", "подлатай башню на":
 			return {"action": "repair", "slot_id": slot}
@@ -136,6 +148,12 @@ func resolve_order(phrase: String, map_id: String, allow_short: bool) -> Diction
 		var command := _match_order(compact, map_id, allow_short) if not compact.is_empty() else {}
 		if not command.is_empty():
 			return command
+	# Accept one complete coordinate order on the strict legacy API too.
+	# The free-speech parser calls _match_order, not resolve_order, so
+	# this bridge cannot recurse. Never fuzzy-match raw cell letters/rows.
+	var orders := FreeSpeech.new(self).interpret(phrase,map_id,allow_short)
+	if orders.size() == 1 and orders[0].kind == "order" and Coordinates.is_id(orders[0].order.target):
+		return orders[0].order
 	print("Voice: неизвестная или неоднозначная команда")
 	return {"action": "none", "target": "", "tower_type": "", "ability_name": ""}
 
@@ -231,7 +249,7 @@ const TARGET_ACTIONS := {
 	"мощность на": "branch_power", "выбери мощность на": "branch_power",
 	"скорострельность на": "branch_speed", "выбери скорострельность на": "branch_speed",
 }
-const UNITS := {"пехоту": "I", "бтр": "B", "дрон": "D", "танк": "T"}
+const UNITS := {"пехоту":"I","бтр":"B","дрон":"D","танк":"T","бегун":"S","бегуна":"S","тяжелый":"H","тяжелого":"H","тяжелый отряд":"H","тень":"C","тени":"C","искру":"R","искра":"R","щит":"V","щита":"V","мотылек":"M","мотылька":"M"}
 
 
 func vocabulary(map_id: String) -> String:
@@ -239,6 +257,9 @@ func vocabulary(map_id: String) -> String:
 
 
 func tactical(phrase: String, map_id: String) -> Array:
+	phrase = canonicalize_coordinates(phrase)
+	if vocabulary(map_id) in ["river","port"] and Coordinates.is_marker_selection(phrase):
+		return ["select", Coordinates.resolve(phrase)]
 	if TACTICS.has(phrase):
 		return TACTICS[phrase]
 	var boundary := phrase.rfind(" ")
@@ -249,8 +270,10 @@ func tactical(phrase: String, map_id: String) -> Array:
 	if verb in ["отправь", "пошли"] and UNITS.has(arg):
 		return ["send", UNITS[arg]]
 	var places := vocabulary(map_id)
-	if places in ["river", "port"] and TARGET_ACTIONS.has(verb) and FORMS[places].has(arg):
-		return [TARGET_ACTIONS[verb], FORMS[places][arg]]
+	if places in ["river", "port"] and TARGET_ACTIONS.has(verb):
+		var slot: String = FORMS[places].get(arg, Coordinates.resolve(arg,false))
+		if slot != "":
+			return [TARGET_ACTIONS[verb], slot]
 	return []
 
 

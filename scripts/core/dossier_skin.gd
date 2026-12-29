@@ -10,6 +10,9 @@ const FOCUS := preload("res://assets/ui/field_dossier/focus.png")
 const PANEL := preload("res://assets/ui/field_dossier/panel.png")
 const CARD := preload("res://assets/ui/field_dossier/card.png")
 const TAG := preload("res://assets/ui/field_dossier/tag.png")
+const PANEL_HI := preload("res://assets/ui/field_dossier/panel_hi.png")
+const CARD_HI := preload("res://assets/ui/field_dossier/card_hi.png")
+const TAG_HI := preload("res://assets/ui/field_dossier/tag_hi.png")
 const PADS := {
 	"free":preload("res://assets/ui/field_dossier/pad_free.png"),
 	"occupied":preload("res://assets/ui/field_dossier/pad_occupied.png"),
@@ -45,12 +48,13 @@ static func panel_tint(fill: Color) -> Color:
 static func draw_panel(c: CanvasItem, rect: Rect2, fill: Color, variant := "panel") -> void:
 	if fill.a <= 0.0 or rect.size.x <= 0 or rect.size.y <= 0:
 		return
-	var tex: Texture2D = TAG if variant == "tag" else CARD if variant == "card" else PANEL
+	var tex: Texture2D = TAG_HI if variant == "tag" else CARD_HI if variant == "card" else PANEL_HI
 	var src_size := tex.get_size()
 	var sm := 10.0 if variant == "tag" else 16.0
 	var dm := minf(sm,minf(rect.size.x,rect.size.y)/2.0)
-	var sx := [0.0,sm,src_size.x-sm,src_size.x]
-	var sy := [0.0,sm,src_size.y-sm,src_size.y]
+	var source_margin := sm*3.0
+	var sx := [0.0,source_margin,src_size.x-source_margin,src_size.x]
+	var sy := [0.0,source_margin,src_size.y-source_margin,src_size.y]
 	var dx := [rect.position.x,rect.position.x+dm,rect.end.x-dm,rect.end.x]
 	var dy := [rect.position.y,rect.position.y+dm,rect.end.y-dm,rect.end.y]
 	var tint := panel_tint(fill)

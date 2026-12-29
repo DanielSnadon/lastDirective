@@ -42,6 +42,47 @@ const ROUTES := {
 	"river":[Vector2(0,180),Vector2(600,180),Vector2(600,540),Vector2(1280,540)],
 	"port":[Vector2(0,540),Vector2(380,540),Vector2(380,180),Vector2(910,180),Vector2(910,540),Vector2(1280,540)]
 }
+# Additional finite arcade routes. Each starts at a distinct board edge and
+# merges into the map's original exit; repeated vertices make one loop, not an
+# endless PathFollow loop. The original ROUTES constant stays available.
+const SIDE_ROUTES := {
+	"river":[
+		[Vector2(170,720), Vector2(170,570), Vector2(380,570), Vector2(380,340), Vector2(600,340), Vector2(600,540), Vector2(1280,540)]
+	],
+	"port":[
+		[Vector2(130,0), Vector2(130,180), Vector2(380,180), Vector2(910,180), Vector2(910,540), Vector2(1280,540)]
+	],
+	"canyon":[
+		[Vector2(470,0), Vector2(470,65), Vector2(70,65), Vector2(70,160), Vector2(840,160), Vector2(840,340), Vector2(330,340), Vector2(330,540), Vector2(1280,540)]
+	],
+	"tundra":[
+		[Vector2(100,720), Vector2(100,420), Vector2(290,420), Vector2(290,540), Vector2(760,540), Vector2(760,200), Vector2(1060,200), Vector2(1060,540), Vector2(1280,540)]
+	],
+	"forest":[
+		[Vector2(90,0), Vector2(90,65), Vector2(690,65), Vector2(690,180), Vector2(690,330), Vector2(1020,330), Vector2(1020,540), Vector2(1280,540)],
+		[Vector2(70,720), Vector2(70,660), Vector2(400,660), Vector2(400,540), Vector2(290,540), Vector2(290,180), Vector2(690,180), Vector2(690,330), Vector2(1020,330), Vector2(1020,540), Vector2(1280,540)]
+	],
+	"station":[
+		[Vector2(90,0), Vector2(90,120), Vector2(240,120), Vector2(800,120), Vector2(800,570), Vector2(1280,570)],
+		[Vector2(60,720), Vector2(60,630), Vector2(560,630), Vector2(560,310), Vector2(800,310), Vector2(800,570), Vector2(1280,570)]
+	],
+	"quarry":[
+		[Vector2(470,0), Vector2(470,130), Vector2(1000,130), Vector2(1000,310), Vector2(420,310), Vector2(420,550), Vector2(1280,550)],
+		[Vector2(60,720), Vector2(60,585), Vector2(360,585), Vector2(360,690), Vector2(60,690), Vector2(60,585), Vector2(420,585), Vector2(420,550), Vector2(1280,550)]
+	],
+	"marsh":[
+		[Vector2(60,0), Vector2(60,60), Vector2(220,60), Vector2(220,180), Vector2(510,180), Vector2(510,470), Vector2(800,470), Vector2(800,240), Vector2(1050,240), Vector2(1050,540), Vector2(1280,540)],
+		[Vector2(330,720), Vector2(330,625), Vector2(630,625), Vector2(630,540), Vector2(800,540), Vector2(800,470), Vector2(800,240), Vector2(1050,240), Vector2(1050,540), Vector2(1280,540)]
+	],
+	"islands":[
+		[Vector2(60,0), Vector2(60,90), Vector2(490,90), Vector2(490,240), Vector2(490,490), Vector2(780,490), Vector2(780,170), Vector2(1100,170), Vector2(1100,490), Vector2(1280,490)],
+		[Vector2(620,720), Vector2(620,660), Vector2(870,660), Vector2(870,560), Vector2(620,560), Vector2(620,660), Vector2(780,660), Vector2(780,490), Vector2(780,170), Vector2(1100,170), Vector2(1100,490), Vector2(1280,490)]
+	],
+	"ridge":[
+		[Vector2(230,0), Vector2(230,65), Vector2(550,65), Vector2(550,155), Vector2(900,155), Vector2(900,490), Vector2(1280,490)],
+		[Vector2(200,720), Vector2(200,630), Vector2(520,630), Vector2(520,470), Vector2(200,470), Vector2(200,630), Vector2(650,630), Vector2(650,490), Vector2(900,490), Vector2(1280,490)]
+	],
+}
 const SLOTS := {
 	"forest":{"bridge":Vector2(120,440),"mill":Vector2(380,450),"ford":Vector2(510,265),"hill":Vector2(800,240),"depot":Vector2(925,410),"gate":Vector2(1160,630)},
 	"station":{"bridge":Vector2(130,220),"mill":Vector2(360,210),"ford":Vector2(590,210),"hill":Vector2(710,400),"depot":Vector2(920,490),"gate":Vector2(1170,650)},
@@ -68,10 +109,41 @@ const NAMES := {
 	"mg_nest":"Пулемёт","mortar":"Миномёт","aa_gun":"Зенитка","at_gun":"Пушка","radar_tower":"Радар",
 	"airstrike":"Авиаудар","artillery":"Залп","emp_flare":"Импульс","upgrade":"Усиление"
 }
+# Authored non-buildable regions: water/ice, cliffs and fixed buildings.
+# Grid cells are stable across visual renderer modes; decorative props avoid
+# legal placement centers. Legacy named pads are always retained.
+const GRID_COLUMNS := 12
+const GRID_ROWS := 7
+const GRID_SIZE := Vector2(1280.0/GRID_COLUMNS,720.0/GRID_ROWS)
+const GRID_ROUTE_CLEARANCE := 64.0
+const GRID_ANCHOR_CLEARANCE := 82.0
+const GRID_OBSTACLES := {
+	"forest":["k1", "j2", "k2", "e7", "f7", "h1", "i1", "j1", "l1"],
+	"station":["j1", "j2", "k1", "e4", "f4", "a6", "b6", "c6", "d6", "e6"],
+	"quarry":["b6", "c6", "a7", "b7", "c7", "k1", "l1"],
+	"islands":["a1", "b1", "c1", "e1", "f1", "g1", "k1", "l1", "a2", "f2", "g2", "l2", "f3", "k3", "e4", "i4", "j4", "i5", "j5", "g6", "h6", "i6", "j6", "a7", "b7", "c7", "g7", "h7", "i7", "j7", "k7", "l7", "b2"],
+	"ridge":["a1", "b1", "c1", "d1", "e1", "g1", "i1", "j1", "k1", "l1", "l2", "f5", "e6", "f6", "g6", "a7", "l7"],
+	"canyon":["f1", "g1", "h1", "i1", "j1", "k1", "l1", "a7", "b7"],
+	"tundra":["c1", "k1", "l2", "l3", "g4", "l4", "a5", "b5", "d5", "e5", "f5", "b6", "e6", "g6", "h6", "b7", "l7", "a1", "b1"],
+	"marsh":["a1", "b1", "f1", "g1", "j1", "k1", "l1", "k2", "f3", "f4", "a6", "b6", "g6", "h6", "i6", "a7", "b7", "g7", "l7", "a2", "b2"],
+	"river":["l1", "l2", "a4", "b4", "c4", "f4", "g4", "i4", "j4", "k4", "l4", "a6", "a7", "k1"],
+	"port":["a1", "b1", "c1", "a2", "b2", "a3", "b3", "c3", "a4", "k1", "k2", "l2", "f4", "g4", "b4", "c4"],
+}
+static var _grid_targets: Dictionary = {}
+static var _grid_builds: Dictionary = {}
+static var _grid_reasons: Dictionary = {}
 const ABILITIES := {"airstrike":[150,240,24],"artillery":[210,180,18],"emp_flare":[190,0,16]}
 var map_id := ""
 var ground := Path2D.new()
 var air := Path2D.new()
+# Index zero is the original road and air path. Extra paths inherit their
+# parent layers' visibility and transform, but use independent logical curves.
+var ground_routes: Array[Path2D] = []
+var air_routes: Array[Path2D] = []
+var wave_route_spawned := 0
+var rival_route_spawned := 0
+var active_build_slots: Dictionary = {}
+var active_target_slots: Dictionary = {}
 var units: Array[Enemy] = []
 var towers := {}
 var marks := {}
@@ -102,6 +174,128 @@ var mic := 0.0
 var effect := 0.0
 var impact := Vector2.ZERO
 var blast := 0.0
+
+static func routes_for_map(id: String) -> Array:
+	if not ROUTES.has(id):
+		return []
+	var result: Array = [ROUTES[id]]
+	result.append_array(SIDE_ROUTES.get(id,[]))
+	# Constants cannot be mutated by callers; returning independent arrays
+	# keeps previews and tests from accidentally modifying map data.
+	return result.duplicate(true)
+
+static func grid_cell(id: String) -> Vector2:
+	var key := id.to_lower()
+	if key.length() != 2:
+		return Vector2(-1,-1)
+	var column := key.unicode_at(0)-97
+	var row := key.unicode_at(1)-49
+	if column < 0 or column >= GRID_COLUMNS or row < 0 or row >= GRID_ROWS:
+		return Vector2(-1,-1)
+	return Vector2(column+.5,row+.5)*GRID_SIZE
+
+static func slot_label(id: String) -> String:
+	var key := id.to_lower()
+	return String(NAMES[key]) if NAMES.has(key) else (key.to_upper() if grid_cell(key).x >= 0 else id)
+
+static func _prepare_grid(id: String) -> void:
+	if _grid_targets.has(id):
+		return
+	var targets: Dictionary = SLOTS.get(id,{}).duplicate()
+	var builds: Dictionary = targets.duplicate()
+	var reasons: Dictionary = {}
+	var routes := routes_for_map(id)
+	if not routes.is_empty():
+		for row: int in GRID_ROWS:
+			for col: int in GRID_COLUMNS:
+				var key := "%s%d" % [String.chr(97+col),row+1]
+				var p := grid_cell(key)
+				targets[key] = p
+				var reason := ""
+				if key in GRID_OBSTACLES.get(id,[]):
+					reason = "Зона препятствия"
+				elif distance_to_routes(p,routes) < GRID_ROUTE_CLEARANCE:
+					reason = "На пути"
+				else:
+					for anchor: Vector2 in SLOTS[id].values():
+						if p.distance_to(anchor) < GRID_ANCHOR_CLEARANCE:
+							reason = "Рядом с площадкой"
+							break
+				if reason.is_empty():
+					builds[key] = p
+				else:
+					reasons[key] = reason
+	_grid_targets[id] = targets
+	_grid_builds[id] = builds
+	_grid_reasons[id] = reasons
+
+static func distance_to_routes(point: Vector2, routes: Array) -> float:
+	var answer := INF
+	for route: Array in routes:
+		for i: int in range(route.size()-1):
+			answer = minf(answer,point.distance_to(Geometry2D.get_closest_point_to_segment(point,route[i],route[i+1])))
+	return answer
+
+static func target_slots(id: String) -> Dictionary:
+	_prepare_grid(id)
+	return _grid_targets[id].duplicate()
+
+static func build_slots(id: String) -> Dictionary:
+	_prepare_grid(id)
+	return _grid_builds[id].duplicate()
+
+static func block_reason(id: String, cell: String) -> String:
+	_prepare_grid(id)
+	var key := cell.to_lower()
+	if not _grid_targets[id].has(key):
+		return "Нет такой клетки"
+	return _grid_reasons[id].get(key,"")
+
+func setup_route_layers(id: String) -> void:
+	for path: Path2D in ground_routes + air_routes:
+		if path != ground and path != air and is_instance_valid(path):
+			path.free()
+	ground_routes = [ground]
+	air_routes = [air]
+	var routes := routes_for_map(id)
+	for index: int in routes.size():
+		var curve := Curve2D.new()
+		for p: Vector2 in routes[index]:
+			curve.add_point(p)
+		if index == 0:
+			ground.curve = curve
+			air.curve = curve
+		else:
+			var land := Path2D.new()
+			land.name = "GroundRoute%d" % (index+1)
+			land.curve = curve
+			ground.add_child(land)
+			ground_routes.append(land)
+			var sky := Path2D.new()
+			sky.name = "AirRoute%d" % (index+1)
+			sky.curve = curve
+			air.add_child(sky)
+			air_routes.append(sky)
+	wave_route_spawned = 0
+	rival_route_spawned = 0
+
+func wave_routes_count(wave_index: int) -> int:
+	# The original beginner tutorial and iconic river finale retain their
+	# original flow. Other maps expose alternate entrances right from wave 1.
+	if map_id == "river" and (wave_index <= 2 or wave_index == wave.limit):
+		return 1
+	return maxi(1,ground_routes.size())
+
+func next_wave_route() -> int:
+	var count := wave_routes_count(wave.index)
+	var route := (wave_route_spawned + maxi(wave.index-1,0)) % count
+	wave_route_spawned += 1
+	return route
+
+func next_rival_route() -> int:
+	var route := rival_route_spawned % wave_routes_count(wave.index)
+	rival_route_spawned += 1
+	return route
 
 func _init() -> void:
 	menu_opened.connect(_leave_duel)
@@ -138,12 +332,23 @@ func reset(id: String, difficulty_override := "") -> void:
 	towers.clear()
 	marks.clear()
 	map_id = id
-	ground.curve = Curve2D.new()
-	for point: Vector2 in ROUTES[id]:
-		ground.curve.add_point(point)
-	air.curve = ground.curve
-	for slot: String in SLOTS[id]:
-		marks[slot] = ground.curve.get_closest_point(SLOTS[id][slot])
+	setup_route_layers(id)
+	active_build_slots = build_slots(id)
+	active_target_slots = target_slots(id)
+	for slot: String in active_target_slots:
+		var point: Vector2 = active_target_slots[slot]
+		# A named legacy position targets the nearest lane, but a coordinate
+		# command always refers to the actual selected cell center.
+		var nearest := point
+		if SLOTS[id].has(slot):
+			var distance := INF
+			for path: Path2D in ground_routes:
+				var candidate := path.curve.get_closest_point(point)
+				var d := point.distance_squared_to(candidate)
+				if d < distance:
+					distance = d
+					nearest = candidate
+		marks[slot] = nearest
 	selected = SLOTS[id].keys()[0]
 	for key: String in ABILITIES:
 		timers[key] = 0.0
@@ -226,6 +431,7 @@ func start_wave() -> void:
 	if map_id.is_empty() or ended or paused or wave.active or wave.index >= wave.limit:
 		return
 	wave.start()
+	wave_route_spawned = 0
 	if wave.index == wave.limit:
 		cancel_sale()
 	wave_started.emit(wave.index)
@@ -233,16 +439,19 @@ func start_wave() -> void:
 		finale_started.emit()
 	spawn(0)
 
-func add_enemy(code: String) -> void:
+func add_enemy(code: String, route_index := 0) -> void:
+	if not Enemy.DATA.has(code) or ground_routes.is_empty():
+		return
 	var e := Enemy.new(code)
 	e.configure_difficulty(difficulty_profile.enemy_hp,difficulty_profile.enemy_speed,difficulty_profile.reward)
-	(air if e.air else ground).add_child(e)
+	e.route_index = clampi(route_index,0,ground_routes.size()-1)
+	(air_routes if e.air else ground_routes)[e.route_index].add_child(e)
 	units.append(e)
 
 func spawn(dt: float) -> void:
 	var code := wave.spawn(dt)
 	if code != "":
-		add_enemy(code)
+		add_enemy(code,next_wave_route())
 		if wave.index == wave.limit:
 			spawned += 1
 			match spawned:
@@ -313,8 +522,8 @@ func tick(dt: float) -> void:
 			if rival.hp <= 0:
 				finish(true)
 				return
-			if incoming in ["I","B","D","T"]:
-				add_enemy(incoming)
+			if Enemy.DATA.has(incoming) and incoming not in Enemy.BOSSES:
+				add_enemy(incoming,next_rival_route())
 		spawn(dt)
 		update_detection()
 	elif wave.index > 0:
@@ -343,7 +552,9 @@ func valid(c: Dictionary) -> bool:
 	for key: String in ["action","target","tower_type","ability_name"]:
 		if typeof(c.get(key)) != TYPE_STRING:
 			return false
-	if not SLOTS[map_id].has(c.target):
+	if not active_target_slots.has(c.target):
+		return false
+	if c.action != "ability" and not active_build_slots.has(c.target):
 		return false
 	match c.action:
 		"build": return Tower.DATA.has(c.tower_type) and c.ability_name == ""
@@ -358,6 +569,9 @@ func speech_activity(level: float) -> void:
 	mic = clampf(level,0,1)
 
 func order(c: Dictionary, voice := false) -> void:
+	if c.get("target") is String:
+		c = c.duplicate()
+		c.target = c.target.to_lower()
 	if ended or paused or phase == "last_directive" or map_id == "" or c.get("action") == "none":
 		return
 	if not valid(c):
@@ -368,13 +582,15 @@ func order(c: Dictionary, voice := false) -> void:
 	selected = c.target
 	var key: String = c.tower_type + c.ability_name if c.action != "upgrade" else "upgrade"
 	var reason := execute(c)
-	message = "%s · %s — %s" % [NAMES[selected],NAMES[key],reason if reason else "принято"]
+	message = "%s · %s — %s" % [slot_label(selected),NAMES[key],reason if reason else "принято"]
 	if reason.is_empty():
 		command_executed.emit(c.duplicate())
 		settle()
 	queue_redraw()
 
 func execute(c: Dictionary) -> String:
+	if not valid(c) or selected != c.target:
+		return "недоступная позиция"
 	update_detection()
 	var tower: Tower = towers.get(selected)
 	if wave.index == wave.limit and c.action != "ability":
@@ -388,7 +604,7 @@ func execute(c: Dictionary) -> String:
 				return "нет средств"
 			money -= cost
 			tower = Tower.new(c.tower_type)
-			tower.position = SLOTS[map_id][selected]
+			tower.position = active_build_slots[selected]
 			towers[selected] = tower
 			add_child(tower)
 		"upgrade":
@@ -450,7 +666,7 @@ func activate_skill(slot_id: String, from_voice: bool) -> void:
 	else:
 		if from_voice:
 			rally()
-		message = "%s · %s" % [NAMES[slot_id],t.skill_data()[0]]
+		message = "%s · %s" % [slot_label(slot_id),t.skill_data()[0]]
 		tower_skill_used.emit(slot_id,t.kind)
 		settle()
 
@@ -487,7 +703,7 @@ func maintenance(action: String, slot_id: String) -> void:
 			target.free()
 			message = "Позиция освобождена"
 		return
-	if not action in ["repair","demolish"] or not SLOTS[map_id].has(slot_id):
+	if not action in ["repair","demolish"] or not active_build_slots.has(slot_id):
 		return
 	selected = slot_id
 	var t: Tower = towers.get(selected)
@@ -544,7 +760,7 @@ func choose_branch(slot_id: String, branch_id: String) -> bool:
 		return false
 	money -= cost
 	update_detection()
-	message = "%s · %s — уровень %d" % [NAMES[slot_id],t.branch_name(),t.profile.level]
+	message = "%s · %s — уровень %d" % [slot_label(slot_id),t.branch_name(),t.profile.level]
 	command_executed.emit({"action":"upgrade","target":slot_id,"tower_type":"","ability_name":""})
 	queue_redraw()
 	return true

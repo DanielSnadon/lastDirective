@@ -1,18 +1,20 @@
 extends PathFollow2D
 
-const BASE := {"S":"I","H":"B","C":"D","R":"I","V":"B","M":"D","X":"T"}
+const BOSSES := ["X","Y","Z","Q"]
+const BASE := {"S":"I","H":"B","C":"D","R":"I","V":"B","M":"D","X":"T","Y":"T","Z":"D","Q":"B"}
 const TINT := {"S":Color("ffba36"),"H":Color("9977dc"),"C":Color("42e5ed"),
-	"R":Color("f7ad39"),"V":Color("75d6bc"),"M":Color("d9a1f7"),"X":Color("ffda79")}
+	"R":Color("f7ad39"),"V":Color("75d6bc"),"M":Color("d9a1f7"),"X":Color("ffda79"),"Y":Color("dfbeff"),"Z":Color("89def7"),"Q":Color("ffac8f")}
 const DATA := {
 	"S":[55,0,120,1,5], "H":[350,12,72,3,14], "C":[105,0,125,1,8],
 	"I":[60,0,75,1,4], "B":[220,5,95,2,9],
 	"T":[650,10,42,4,18], "D":[90,0,130,1,6],
 	"R":[76,0,148,1,7], "V":[240,3,70,2,16],
-	"M":[130,0,112,1,10], "X":[1900,5,39,5,120]
+	"M":[130,0,112,1,10], "X":[1900,5,39,5,120],
+	"Y":[1350,8,42,4,95], "Z":[850,0,66,3,90], "Q":[1100,4,64,3,100]
 }
 const CONTACT_DAMAGE := {"I":2,"B":6,"T":12,"D":3,"S":2,"H":9,"C":3,
-	"R":3,"V":5,"M":3,"X":15}
-const SHIELDS := {"V":95, "X":260}
+	"R":3,"V":5,"M":3,"X":15,"Y":10,"Z":7,"Q":9}
+const SHIELDS := {"V":95, "X":260,"Y":180,"Z":100,"Q":125}
 var kind: String
 var base_kind: String
 var detected := false
@@ -31,6 +33,8 @@ var modeled := false
 var facing := 0.0
 var shield := 0
 var shield_max := 0
+var route_index := 0
+var shield_regenerated := false
 
 func _init(code: String) -> void:
 	kind = code
@@ -61,6 +65,9 @@ func configure_difficulty(health_multiplier: float, speed_multiplier: float, rew
 	speed = float(stats[2]) * speed_multiplier
 	reward = maxi(1,roundi(float(stats[4]) * reward_multiplier))
 
+func is_boss() -> bool:
+	return kind in BOSSES
+
 func move(dt: float) -> void:
 	var previous := position
 	# Distinct arcade motion profiles: wounded sparks sprint, moths
@@ -73,6 +80,12 @@ func move(dt: float) -> void:
 			modifier = 1.0 + 0.24 * sin(progress / 86.0)
 		"X":
 			modifier = 1.35 if health_fraction() <= 0.5 else 1.0
+		"Y":
+			modifier = 0.88 if shield > 0 else 1.22
+		"Z":
+			modifier = 1.0 + 0.28 * sin(progress / 104.0)
+		"Q":
+			modifier = 1.24 if shield_regenerated else 0.95
 	progress += speed * modifier * maxf(0, dt - frozen)
 	if previous != position:
 		facing = (position - previous).angle()
@@ -88,6 +101,11 @@ func hit(amount: int) -> void:
 		shield -= absorbed
 		actual -= absorbed
 	hp -= actual
+	# Mirage reforms a smaller shield exactly once at half health. It never
+	# revives after lethal damage and this is purely fictional arcade logic.
+	if kind == "Q" and hp > 0 and health_fraction() <= 0.5 and not shield_regenerated:
+		shield_regenerated = true
+		shield = maxi(1,roundi(shield_max*0.5))
 	queue_redraw()
 
 func _draw() -> void:
@@ -95,10 +113,10 @@ func _draw() -> void:
 		draw_circle(Vector2(15,-14),10,Color("162831"))
 		draw_string(ThemeDB.fallback_font,Vector2(7,-9),kind,HORIZONTAL_ALIGNMENT_CENTER,16,14,TINT[kind])
 	if shield > 0:
-		var r := 35.0 if kind == "X" else 23.0
+		var r := 35.0 if is_boss() else 23.0
 		draw_arc(Vector2.ZERO,r,0,TAU*float(shield)/shield_max,48,Color("92e5ef"),3)
-	if kind == "X":
-		draw_arc(Vector2.ZERO,39,0,TAU,48,Color("f6ae66") if health_fraction() <= 0.5 else Color("f5da99"),3)
+	if is_boss():
+		draw_arc(Vector2.ZERO,39,0,TAU,48,Color("f6ae66") if health_fraction() <= 0.5 else TINT[kind],3)
 	if detected:
 		draw_arc(Vector2.ZERO,24,0,TAU,32,Color("72ffe0"),2)
 	if marked > 0:
@@ -108,7 +126,7 @@ func _draw() -> void:
 		if frozen > 0:
 			draw_arc(Vector2.ZERO,23,0,TAU,32,ink,3)
 	else:
-		var r: int = 28 if kind == "X" else {"I":10,"D":12,"B":14,"T":17}[base_kind]
+		var r: int = 28 if is_boss() else {"I":10,"D":12,"B":14,"T":17}[base_kind]
 		if air:
 			draw_line(Vector2(-21,0), Vector2(21,0), ink, 5)
 		if air or base_kind == "I":

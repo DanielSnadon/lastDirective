@@ -8,8 +8,10 @@ const Maps := preload("battle.gd")
 const CAMERA_PITCH := 39.0
 const CAMERA_YAW := 18.0
 const CAMERA_SPAN := 9.24
+const BOARD_PIXELS := Vector2(1280,720)
+const MAX_RENDER_SCALE := 2.4
 const MODELS := {"I":"infantry","B":"apc","T":"tank","D":"drone",
-	"S":"runner","H":"heavy","C":"shade","V":"shield","R":"spark","M":"moth","X":"colossus"}
+	"S":"runner","H":"heavy","C":"shade","V":"shield","R":"spark","M":"moth","X":"colossus","Y":"obelisk","Z":"raven","Q":"mirage"}
 var primitives := "--primitives" in OS.get_cmdline_user_args()
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
@@ -26,12 +28,16 @@ var terrain: Node3D
 var landscape := TerrainBoard.new()
 var view_matrix := Transform2D.IDENTITY
 var view_inverse := Transform2D.IDENTITY
+var render_scale := 1.0
 var shadow_material: StandardMaterial3D
 var library := {}
 var figures := {}
 
 func _ready() -> void:
-	size = Vector2i(1280,720)
+	size = Vector2i(BOARD_PIXELS)
+	# Render directly at the window’s physical resolution rather than scaling a
+	# fixed 1280x720 picture. AA smooths model silhouettes in Compatibility.
+	msaa_3d = Viewport.MSAA_2X if not primitives else Viewport.MSAA_DISABLED
 	transparent_bg = true
 	own_world_3d = true
 	render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -84,7 +90,7 @@ func change_map(id: String) -> void:
 	accent_light.visible = false
 	var path := "res://assets/art/maps/%s_backdrop.png" % id
 	backdrop = load(path) if ResourceLoader.exists(path) else null
-	terrain = landscape.create(id,backdrop,Maps.ROUTES.get(id,[]),Maps.SLOTS.get(id,{}),primitives)
+	terrain = landscape.create(id,backdrop,Maps.routes_for_map(id),Maps.build_slots(id),primitives)
 	stage.add_child(terrain)
 	landscape.update_time(lighting.phase_weights)
 
@@ -97,11 +103,27 @@ func configure_camera() -> void:
 	camera.rotation_degrees = Vector3(-CAMERA_PITCH,CAMERA_YAW,0)
 	camera.position = Vector3(6.4,0,3.6) + camera.basis.z * 18.0
 	camera.make_current()
-	var o := camera.unproject_position(Vector3.ZERO)
-	var x := (camera.unproject_position(Vector3(12.8,0,0))-o)/1280.0
-	var y := (camera.unproject_position(Vector3(0,0,7.2))-o)/720.0
+	var o := world_to_screen(Vector3.ZERO)
+	var x := (world_to_screen(Vector3(12.8,0,0))-o)/BOARD_PIXELS.x
+	var y := (world_to_screen(Vector3(0,0,7.2))-o)/BOARD_PIXELS.y
 	view_matrix = Transform2D(x,y,o)
 	view_inverse = view_matrix.affine_inverse()
+
+func resize_render(value: float) -> void:
+	# Lower-resolution layouts keep the original crisp, supersampled board.
+	# 4K 16:9 displays use 3072x1728 native board texels at the existing 2.4x
+	# UI layout scale; cap the target to avoid giant off-screen allocations.
+	render_scale = clampf(value,1.0,MAX_RENDER_SCALE)
+	var target := Vector2i(roundi(BOARD_PIXELS.x*render_scale),roundi(BOARD_PIXELS.y*render_scale))
+	if size != target:
+		size = target
+		if is_inside_tree() and camera.is_inside_tree():
+			configure_camera()
+
+func world_to_screen(point: Vector3) -> Vector2:
+	# Godot's raw unproject result lives in native SubViewport pixels. All
+	# board interaction and canvas art instead use stable logical pixels.
+	return camera.unproject_position(point)*BOARD_PIXELS/Vector2(size)
 
 func board_transform() -> Transform2D:
 	return view_matrix
@@ -163,7 +185,7 @@ func primitive(unit: Node2D) -> Node3D:
 		for i: int in unit.profile.level:
 			part(body,Vector3(0.045,0.03,0.07),Vector3(-0.09+i*0.09,0.14,0.2),brass)
 	else:
-		if unit.kind in ["S","H","C","V","R","M","X"]:
+		if unit.kind in ["S","H","C","V","R","M","X","Y","Z","Q"]:
 			variant_primitive(body,unit.kind)
 			return body
 		var length: float = {"I":0.17,"B":0.32,"T":0.41,"D":0.23}.get(unit.base_kind,0.3)
@@ -220,6 +242,20 @@ func variant_primitive(body: Node3D, kind: String) -> void:
 					for x: float in [-.09,.12]:
 						part(body,Vector3(.14,.07,.17),Vector3(x,.43,side*.23),coat)
 			part(body,Vector3(.12,.07,.10),Vector3(.08,.47,0),Color("d9f3dd"))
+		"Y":
+			part(body,Vector3(.60,.17,.51),Vector3(0,.09,0),graphite)
+			part(body,Vector3(.36,.79,.34),Vector3(0,.55,0),Color("758f9b"))
+			part(body,Vector3(.10,.30,.15),Vector3(.22,.72,0),Color("72efcd"))
+		"Z":
+			part(body,Vector3(.54,.18,.26),Vector3(0,.70,0),Color("323f64"))
+			for side: int in [-1,1]:
+				part(body,Vector3(.31,.09,.44),Vector3(-.12,.70,side*.31),Color("7f83a9"))
+			part(body,Vector3(.12,.08,.15),Vector3(.27,.73,0),Color("e4b7f5"))
+		"Q":
+			part(body,Vector3(.35,.15,.35),Vector3(0,.08,0),graphite)
+			part(body,Vector3(.24,.70,.24),Vector3(0,.61,0),Color("f6bafa"))
+			for side: int in [-1,1]:
+				part(body,Vector3(.13,.39,.13),Vector3(0,.58,side*.34),Color("ad83bf"))
 		"X":
 			for side: int in [-1,1]:
 				part(body,Vector3(.27,.34,.21),Vector3(0,.17,side*.20),graphite)
@@ -251,7 +287,7 @@ func contact_shadow(unit: Node2D) -> MeshInstance3D:
 		shadow_material.albedo_texture = lighting.soft_disc
 		shadow_material.albedo_color = Color(0.10,0.13,0.13,0.37)
 		shadow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var size_m := 0.62 if unit is Tower else (0.65 if unit.kind=="X" else (0.38 if unit.air else 0.40))
+	var size_m := 0.62 if unit is Tower else (0.65 if unit.kind in ["X","Y","Z","Q"] else (0.38 if unit.air else 0.40))
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2.ONE*size_m
 	mesh.material = shadow_material
@@ -317,7 +353,7 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		var gun := unit as Tower
 		gun.muzzle = Vector2.ZERO
 		if record.tip != Vector3.ZERO:
-			gun.muzzle = logical_point(camera.unproject_position(record.head.to_global(record.tip))) - gun.position
+			gun.muzzle = logical_point(world_to_screen(record.head.to_global(record.tip))) - gun.position
 	elif not turret:
 		slot.rotation.y = -angle
 
@@ -338,7 +374,7 @@ func animate_enemy(e: Enemy, record: Dictionary, dt: float, enabled: bool) -> vo
 		model.position.y = 0.032*sin(drift)
 		model.rotation.x = 0.095*sin(drift*0.71) if e.kind == "M" else 0.041*sin(drift)
 		model.rotation.z = 0.055*cos(drift*0.83)
-	elif e.kind == "X":
+	elif e.kind in ["X","Y","Q"]:
 		model.position.y = 0.034*absf(sin(phase*0.54))
 		model.rotation.x = 0.045*sin(phase*0.54)
 		model.rotation.z = 0.024*cos(phase*0.54)
@@ -366,7 +402,7 @@ func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0, simulati
 		sync(e,"enemies/" + MODELS.get(e.kind,MODELS.get(e.base_kind,"infantry")),e.facing,false)
 		var record: Dictionary = figures[e.get_instance_id()]
 		animate_enemy(e,record,dt,dynamic_enabled)
-		if dynamic_enabled and not spotlight and e.kind == "X":
+		if dynamic_enabled and not spotlight and e.kind in ["X","Y","Z","Q"]:
 			spotlight = e
 		if not dynamic_enabled or dt <= 0 or e.frozen > 0 or e.base_kind == "I":
 			continue

@@ -464,6 +464,10 @@ func _dispatch(raw: String, spoken: bool) -> void:
 			var object := _parser.continuation_object(raw,_map)
 			if object != "":
 				combined = _parser.parse_utterance(object+" на "+_pending_prefix,_map,combat)
+				# New non-building reverse continuation is explicit only for a
+				# literal grid cell; preserve the old named-place behavior.
+				if combined.size() == 1 and combined[0].kind == "order" and combined[0].order.action == "ability" and not _parser.Coordinates.is_id(_pending_prefix):
+					combined.clear()
 		else:
 			var place := _parser.continuation_place(raw,_map,_pending_kind == "object")
 			if place != "":
@@ -486,7 +490,7 @@ func _dispatch(raw: String, spoken: bool) -> void:
 				if place != "":
 					_pending_prefix = place
 					_pending_kind = "place"
-					hint = "Распознал позицию: %s · назовите башню" % _parser.place_label(place,_map)
+					hint = "Распознал позицию: %s · назовите башню или способность" % _parser.place_label(place,_map) if _parser.Coordinates.is_id(place) else "Распознал позицию: %s · назовите башню" % _parser.place_label(place,_map)
 			if _pending_prefix != "":
 				_pending_epoch = _generation
 				_pending_until = Time.get_ticks_msec() + CONTINUATION_MS

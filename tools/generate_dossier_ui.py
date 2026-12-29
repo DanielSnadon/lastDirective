@@ -15,11 +15,31 @@ def cut(w, h, corner=9, inset=0):
     c = max(2,corner-inset//3)
     return [(x+c,y),(r-c,y),(r,y+c),(r,b-c),(r-c,b),(x+c,b),(x,b-c),(x,y+c)]
 
-def textured_plate(name, size, base, rim, shine, inset=3, focus=False, seed=71, heavy=False):
+class ScaledDraw:
+    def __init__(self,img,scale):
+        self.d,self.s=ImageDraw.Draw(img),scale
+    def pts(self,pts):
+        if pts and isinstance(pts[0],(int,float)):
+            pts=list(zip(pts[::2],pts[1::2]))
+        return [(round(x*self.s),round(y*self.s)) for x,y in pts]
+    def box(self,rect):
+        return tuple(round(v*self.s) for v in rect)
+    def polygon(self,pts,fill):
+        self.d.polygon(self.pts(pts),fill=fill)
+    def line(self,pts,fill,width=1):
+        self.d.line(self.pts(pts),fill=fill,width=max(1,round(width*self.s)))
+    def ellipse(self,rect,fill,outline=None):
+        self.d.ellipse(self.box(rect),fill=fill,outline=outline,width=max(1,self.s))
+    def point(self,pts,fill):
+        for x,y in self.pts(pts):
+            self.d.rectangle((x,y,x+self.s-1,y+self.s-1),fill=fill)
+
+def textured_plate(name, size, base, rim, shine, inset=3, focus=False, seed=71, heavy=False,scale=1):
     w,h=size
     rng=random.Random(seed)
-    img=Image.new("RGBA",size)
-    draw=ImageDraw.Draw(img)
+    render_size=(w*scale,h*scale)
+    img=Image.new("RGBA",render_size)
+    draw=ScaledDraw(img,scale)
     if focus:
         draw.line(cut(w,h,9,2)+[cut(w,h,9,2)[0]], fill=(243,210,141,200), width=2)
         for x,y,sx,sy in [(3,3,1,1),(w-4,3,-1,1),(3,h-4,1,-1),(w-4,h-4,-1,-1)]:
@@ -28,20 +48,20 @@ def textured_plate(name, size, base, rim, shine, inset=3, focus=False, seed=71, 
         draw.polygon(cut(w,h,10,0),fill=(*rim,255))
         draw.polygon(cut(w,h,10,1),fill=(11,26,29,255))
         draw.polygon(cut(w,h,9,3),fill=(*shine,255))
-        inner=Image.new("RGBA",size)
+        inner=Image.new("RGBA",render_size)
         pix=inner.load()
-        for y in range(h):
+        for y in range(h*scale):
             # Layered enamel with fine brushed grain. Text remains legible: only
             # 2-4 channel fluctuations, no high-contrast speckling in the center.
-            grad=5.5*(1-y/max(1,h-1))-2.8*(y/max(1,h-1))
-            for x in range(w):
-                glint=1.3*math.sin(y*.75)+0.8*math.sin(x*.31+y*.12)
+            grad=5.5*(1-y/max(1,h*scale-1))-2.8*(y/max(1,h*scale-1))
+            for x in range(w*scale):
+                glint=1.3*math.sin(y*.75/scale)+0.8*math.sin((x*.31+y*.12)/scale)
                 grain=rng.choice([-3,-2,-1,0,0,0,1,2,3])
                 pix[x,y]=tuple(max(0,min(255,round(v+grad+grain+glint))) for v in base)+(255,)
-        mask=Image.new("L",size); md=ImageDraw.Draw(mask)
+        mask=Image.new("L",render_size); md=ScaledDraw(mask,scale)
         md.polygon(cut(w,h,8,inset+1),fill=255)
         img.paste(inner,(0,0),mask)
-        draw=ImageDraw.Draw(img)
+        draw=ScaledDraw(img,scale)
         draw.line([(12,5),(w-13,5)],fill=(*shine,240),width=1)
         draw.line([(12,h-6),(w-13,h-6)],fill=(12,28,30,225),width=1)
         # Recessed corner fasteners and small bevel ticks, anchored to the 9-patch margins.
@@ -68,13 +88,18 @@ textured_plate("panel",(192,192),(27,43,47),(116,139,133),(94,114,110),inset=6,h
 textured_plate("card",(160,120),(36,55,58),(112,130,124),(92,113,102),inset=5,heavy=True,seed=31)
 textured_plate("tag",(120,48),(20,40,44),(112,137,129),(68,101,96),inset=3,seed=41)
 
-def supersampled(name,size,paint,ss=3):
+# Native-density nine-slice canvas plates preserve corners and material grain.
+textured_plate("panel_hi",(192,192),(27,43,47),(116,139,133),(94,114,110),inset=6,heavy=True,seed=19,scale=3)
+textured_plate("card_hi",(160,120),(36,55,58),(112,130,124),(92,113,102),inset=5,heavy=True,seed=31,scale=3)
+textured_plate("tag_hi",(120,48),(20,40,44),(112,137,129),(68,101,96),inset=3,seed=41,scale=3)
+
+def supersampled(name,size,paint,ss=6):
     w,h=size;im=Image.new("RGBA",(w*ss,h*ss));d=ImageDraw.Draw(im)
     def poly(pts, fill):d.polygon([(round(x*ss),round(y*ss)) for x,y in pts],fill=fill)
     def line(pts, fill,width=1):d.line([(round(x*ss),round(y*ss)) for x,y in pts],fill=fill,width=max(1,round(width*ss)),joint="curve")
     def ell(rect,fill,outline=None,width=1):d.ellipse(tuple(round(x*ss) for x in rect),fill=fill,outline=outline,width=max(1,round(width*ss)))
     paint(d,poly,line,ell,ss)
-    im.resize(size,Image.Resampling.LANCZOS).save(OUT/f"{name}.png",optimize=True)
+    im.resize(tuple(v*3 for v in size),Image.Resampling.LANCZOS).save(OUT/f"{name}.png",optimize=True)
 
 def pad(name, tint, free=False, symbol=""):
     def draw(d,poly,line,ell,ss):

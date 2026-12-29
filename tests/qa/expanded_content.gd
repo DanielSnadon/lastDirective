@@ -18,7 +18,7 @@ func check(ok: bool, label: String) -> void:
 
 func verify_catalog() -> void:
 	check(Battle.ROUTES.size() == 10 and Battle.SLOTS.size() == 10,"ten playable maps")
-	check(Enemy.DATA.size() == 11,"eleven enemy classes")
+	check(Enemy.DATA.size() == 14,"fourteen enemy classes")
 	for id: String in WaveManager.MAP_LIMITS:
 		var route: Array = Battle.ROUTES[id]
 		var slots: Dictionary = Battle.SLOTS[id]

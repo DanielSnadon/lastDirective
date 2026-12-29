@@ -461,7 +461,7 @@ func menu_wrap(x: float, y: float, text: String, width: float, font_size: int, c
 	return y
 
 func draw_menu() -> void:
-	var version := str(ProjectSettings.get_setting("application/config/version","0.9.2"))
+	var version := str(ProjectSettings.get_setting("application/config/version","0.10.0"))
 	ui.draw_menu_frame(self,diorama.backdrop,menu_page,version)
 	match menu_page:
 		"campaign":
@@ -951,6 +951,12 @@ func resize() -> void:
 	scale = Vector2.ONE * minf(space.x/1600,space.y/800)
 	rest_position = (space - Vector2(1600,800)*scale)/2 + Vector2(0,55)*scale
 	position = rest_position
+	diorama.resize_render(scale.x)
+	if "oversampling_override" in get_viewport():
+		get_viewport().set("oversampling_override",maxf(1.0,scale.x))
+	if is_instance_valid(map_draw):
+		update_board_visuals()
+	queue_redraw()
 
 func button(key: String, caption: String, x: int, y: int, width: int, action: Callable) -> void:
 	var b := Button.new()
@@ -1017,7 +1023,7 @@ func begin_match(id: String) -> void:
 		step = -1
 		money = 1500
 		selected = lesson_slot()
-		message = "Площадка «%s» выбрана · клик по карте или кнопке справа" % NAMES[selected]
+		message = "Площадка «%s» выбрана · клик по карте или кнопке справа" % slot_label(selected)
 	elif step == 0:
 		selected = lesson_slot()
 
@@ -1089,14 +1095,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		clear_preview()
 	if paused or ended or phase == "last_directive" or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	for slot: String in SLOTS[map_id]:
-		if screen_to_board(to_local(event.position)).distance_to(SLOTS[map_id][slot]) <= 49:
-			selected = slot
-			if practice_active():
-				message = "Выбрано: "+NAMES[slot]
-				refresh()
-				queue_redraw()
-			return
+	var slot := board_slot_at(to_local(event.position))
+	if not slot.is_empty():
+		selected = slot
+		message = "Выбрано: " + slot_label(slot)
+		if not build_slots(map_id).has(slot):
+			message += " · " + block_reason(map_id,slot) + " · только поддержка"
+		refresh()
+		queue_redraw()
 
 func _physics_process(dt: float) -> void:
 	if in_menu or (voice_only() and voice_failed() and not ended):
@@ -1251,7 +1257,7 @@ func refresh() -> void:
 		buttons.demolish.disabled = locked or wave.index == wave.limit or pending_sale != null
 		buttons.demolish.text = "Снос закрыт" if wave.index == wave.limit else "Снести · +%d кр." % t.refund()
 		if pending_sale:
-			buttons.demolish.text = "Снести %s? · %d с" % [NAMES[selected],ceili(sale_time)]
+			buttons.demolish.text = "Снести %s? · %d с" % [slot_label(selected),ceili(sale_time)]
 	buttons.skill.visible = not orders_tab and t != null and t.integrity > 0 and t.profile.level >= 2
 	if buttons.skill.visible:
 		var data: Array = t.skill_data()
@@ -1266,7 +1272,7 @@ func refresh() -> void:
 	buttons.start.text = "Волна %d / %d" % [wave.index,wave.limit] if wave.active or ended else "Начать волну %d" % (wave.index+1)
 	for key: String in Tower.DATA:
 		buttons[key].visible = not t and not orders_tab
-		buttons[key].disabled = paused or ended or wave.index == wave.limit or t != null or (practice_active() and money < int(Tower.DATA[key][0]))
+		buttons[key].disabled = paused or ended or wave.index == wave.limit or t != null or not build_slots(map_id).has(selected) or (practice_active() and money < int(Tower.DATA[key][0]))
 	buttons.upgrade.disabled = wave.index == wave.limit or paused or ended or not t or not t.can_upgrade() or money < t.price()
 	buttons.upgrade.text = "Усилить" if not t else ("Максимум" if t.profile.level == 3 else ("Выберите путь ↑" if t.branch_choices_available() else "Усилить    ·    %d" % t.price()))
 	buttons.mode.disabled = phase == "last_directive" or paused or ended or not t or t.kind == "radar_tower"
@@ -1278,6 +1284,26 @@ func refresh() -> void:
 
 func note(x: float,y: float,s: String,size_px := 20,color := INK,width := -1) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,size_px,color)
+
+func board_slot_at(local_screen_point: Vector2) -> String:
+	if not SLOTS.has(map_id):
+		return ""
+	var point := screen_to_board(local_screen_point)
+	if not Rect2(0,0,1280,720).has_point(point):
+		return ""
+	var col := clampi(floori(point.x/(1280.0/12.0)),0,11)
+	var row := clampi(floori(point.y/(720.0/7.0)),0,6)
+	var cell := String.chr(97+col)+str(row+1)
+	# The exact coordinate centre is selectable even when it lies near a
+	# named pad. Nearest centre disambiguates these two overlapping targets.
+	var nearest := cell
+	var distance := minf(49.0,point.distance_to(grid_cell(cell)))
+	for key: String in SLOTS[map_id]:
+		var d := point.distance_to(SLOTS[map_id][key])
+		if d <= distance:
+			nearest = key
+			distance = d
+	return nearest if target_slots(map_id).has(nearest) else ""
 
 func board_view_transform() -> Transform2D:
 	var projected: Transform2D = diorama.board_transform()
@@ -1333,7 +1359,7 @@ func _draw() -> void:
 			draw_landscape()
 		draw_road()
 	draw_set_transform(shake)
-	draw_texture(diorama.get_texture(),Vector2.ZERO)
+	draw_texture_rect(diorama.get_texture(),Rect2(0,0,1280,720),false)
 	draw_set_transform_matrix(board_view_transform())
 	diorama.draw_ground_lighting(self)
 	diorama.draw_atmosphere(self)
@@ -1430,14 +1456,95 @@ func draw_road() -> void:
 func map_ui_point(point: Vector2) -> Vector2:
 	return call("board_to_screen",point) if has_method("board_to_screen") else point
 
+func draw_chessboard() -> void:
+	# This runs under board_view_transform: a square in the game's field is
+	# a naturally foreshortened quadrilateral, not an overlay square.
+	var extent := Vector2(1280.0/12.0,720.0/7.0)
+	var legal := build_slots(map_id)
+	var pointer := board_slot_at(get_local_mouse_position())
+	for r: int in 7:
+		for col: int in 12:
+			var slot := String.chr(97+col)+str(r+1)
+			var rect := Rect2(Vector2(col,r)*extent,extent)
+			if (col+r)%2 == 0:
+				draw_rect(rect,Color(0.06,0.13,0.10,.075))
+			if not legal.has(slot):
+				draw_rect(rect,Color(0.09,0.10,0.11,.12))
+				var center := rect.get_center()
+				draw_line(center-Vector2(7,7),center+Vector2(7,7),Color("dcb3a36a"),1.3,true)
+				draw_line(center+Vector2(-7,7),center+Vector2(7,-7),Color("dcb3a36a"),1.3,true)
+			if slot == selected or slot == pointer:
+				var tint := Color("e6c97b") if legal.has(slot) else Color("f3a18d")
+				draw_rect(rect.grow(-1.6),Color(tint,.21 if slot==selected else .075))
+				draw_rect(rect.grow(-1.6),Color(tint,.94 if slot==selected else .72),false,2.4 if slot==selected else 1.4)
+	for col: int in 13:
+		var x := col*extent.x
+		draw_line(Vector2(x,0),Vector2(x,720),Color("d0e4d35c"),1.0,true)
+	for r: int in 8:
+		var y := r*extent.y
+		draw_line(Vector2(0,y),Vector2(1280,y),Color("d0e4d35c"),1.0,true)
+
+func draw_grid_axes() -> void:
+	# Upright, sparse axis labels hug the edge rather than fill all cells.
+	for col: int in 12:
+		var p := board_to_screen(Vector2((col+.5)*1280.0/12.0,0))
+		draw_rect(Rect2(p-Vector2(10,18),Vector2(20,17)),Color("142c31dd"))
+		note(p.x-10,p.y-4,String.chr(65+col),13,PAPER,20)
+	for r: int in 7:
+		var p := board_to_screen(Vector2(0,(r+.5)*720.0/7.0))
+		draw_rect(Rect2(p-Vector2(21,8),Vector2(19,18)),Color("142c31dd"))
+		note(p.x-21,p.y+5,str(r+1),13,PAPER,19)
+
+func draw_grid_pad(p: Vector2, slot: String, installed: Tower, active: bool) -> void:
+	var legal := build_slots(map_id).has(slot)
+	var color := Color("a7d8c2") if legal else Color("eca38b")
+	if installed:
+		color = Color("e9a38e") if installed.integrity==0 else Color("e8bd7d") if installed.integrity<installed.capacity() else Color("acdcd1")
+	var border := GOLD if active and legal else color
+	var hex := PackedVector2Array()
+	for i: int in 6:
+		var a := TAU*i/6.0
+		hex.append(p+Vector2(cos(a)*20,sin(a)*11))
+	if not installed:
+		draw_colored_polygon(hex,Color("153036bc"))
+	hex.append(hex[0])
+	draw_polyline(hex,Color(border,1.0 if active else .72),2,true)
+	if not installed:
+		if legal:
+			draw_line(p-Vector2(4,0),p+Vector2(4,0),border,2,true)
+			draw_line(p-Vector2(0,4),p+Vector2(0,4),border,2,true)
+		else:
+			draw_line(p-Vector2(4,4),p+Vector2(4,4),border,2,true)
+			draw_line(p-Vector2(4,-4),p+Vector2(4,-4),border,2,true)
+	var caption := slot_label(slot) + (" · %d" % installed.profile.level if installed else "")
+	var width := 42 if installed else 32
+	var label := Rect2(p+Vector2(-width*.5,13),Vector2(width,18))
+	for key: String in SLOTS[map_id]:
+		var anchor: Tower = towers.get(key)
+		var state := map_presenter.slot_state(anchor.integrity if anchor else -1,anchor.capacity() if anchor else 0)
+		var caption2 := map_presenter.state_caption(state,anchor.profile.level if anchor else 0,anchor.integrity if anchor else -1,anchor.capacity() if anchor else 0)
+		var named := map_presenter.label_rect(board_to_screen(SLOTS[map_id][key]),slot_label(key),caption2)
+		if label.intersects(named):
+			label.position.y = p.y-29
+			break
+	draw_rect(label,Color("142b31da"))
+	draw_rect(label,Color(border,.76),false,1)
+	note(label.position.x,label.position.y+13,caption,12,PAPER,width)
+
 func draw_board() -> void:
-	var road := PackedVector2Array(ROUTES[map_id])
+	var routes := routes_for_map(map_id)
+	var road := PackedVector2Array(routes[0])
 	draw_set_transform_matrix(board_view_transform())
+	draw_chessboard()
 	if not wave.active and not ended:
-		for x: int in [52,112,172,232]:
-			var p: Vector2 = road[0] + road[0].direction_to(road[1])*x
-			draw_polyline(PackedVector2Array([p+Vector2(-12,-11),p,p+Vector2(-12,11)]),Color("b12f22"),5,true)
-	# Labels are screen-aligned, while range/route outlines lie on the plane.
+		for lane: Array in routes:
+			var heading: Vector2 = lane[0].direction_to(lane[1])
+			var perpendicular := heading.orthogonal()
+			for x: int in [52,112,172]:
+				var p: Vector2 = lane[0]+heading*x
+				draw_polyline(PackedVector2Array([p-heading*12-perpendicular*11,p,p-heading*12+perpendicular*11]),Color("b12f22"),4,true)
+	# Labels and pads are screen-aligned, while range/route outlines lie on
+	# the exact projected ground plane and remain consistent with hit tests.
 	draw_set_transform(Vector2.ZERO)
 	var base: Vector2 = board_to_screen(road[-1]+Vector2(-92,-60))
 	draw_rect(Rect2(base,Vector2(92,34)),INK)
@@ -1446,27 +1553,44 @@ func draw_board() -> void:
 	if not with_voice and not practice_active():
 		note(12,-20,MAPS[map_id] + " · F2",16,GOLD)
 	draw_set_transform_matrix(board_view_transform())
-	if ghost:
-		var point: Vector2 = SLOTS[map_id][ghost_slot]
-		draw_arc(point,Tower.DATA[ghost_kind][3],0,TAU,100,GOLD,3)
+	if ghost and build_slots(map_id).has(ghost_slot):
+		var point: Vector2 = build_slots(map_id)[ghost_slot]
+		draw_arc(point,Tower.DATA[ghost_kind][3],0,TAU,100,GOLD,3,true)
 	if t:
-		draw_arc(t.position,t.radius,0,TAU,96,Color(INK,0.45),2)
+		draw_arc(t.position,t.radius,0,TAU,96,Color(INK,0.45),2,true)
 	draw_set_transform(Vector2.ZERO)
-	var pointer := get_local_mouse_position()
-	if has_method("screen_to_board"):
-		pointer = call("screen_to_board",pointer)
-	for slot: String in marks:
+	var pointer := board_slot_at(get_local_mouse_position())
+	var all_targets := target_slots(map_id)
+	var legal := build_slots(map_id)
+	# Named anchors get the familiar full pad and labels. Free chess cells
+	# only have a small centre tick. This is intentionally not 84 HUD cards.
+	for slot: String in SLOTS[map_id]:
 		var p := map_ui_point(SLOTS[map_id][slot])
-		var marker := map_ui_point(marks[slot])
+		var marker := map_ui_point(marks.get(slot,SLOTS[map_id][slot]))
 		var installed: Tower = towers.get(slot)
-		map_presenter.draw_slot(self,p,marker,NAMES[slot],installed.integrity if installed else -1,
+		map_presenter.draw_slot(self,p,marker,slot_label(slot),installed.integrity if installed else -1,
 			installed.capacity() if installed else 0,installed.profile.level if installed else 0,
-			selected == slot,pointer.distance_to(SLOTS[map_id][slot]) <= 49,aiming(),
+			selected == slot,pointer == slot,aiming(),
 			ghost != null and ghost_slot == slot,ui.clock,motion_effects_active())
+	# Only occupied or active coordinate cells draw pad details. The current
+	# status card is at the side of the screen; no dense label collisions.
+	for slot: String in all_targets:
+		if SLOTS[map_id].has(slot):
+			continue
+		var p := board_to_screen(all_targets[slot])
+		var installed: Tower = towers.get(slot)
+		if installed:
+			draw_grid_pad(p,slot,installed,pointer==slot or selected==slot)
+		elif selected == slot or pointer == slot:
+			draw_grid_pad(p,slot,null,true)
+		elif legal.has(slot):
+			# Buildable coordinate centres are subtle, small and unobtrusive.
+			draw_circle(p,2.4,Color("c3e6d19c"),true,-1,true)
+	draw_grid_axes()
 	draw_set_transform_matrix(board_view_transform())
 	for key: String in ABILITIES:
 		if buttons[key].is_hovered() and not buttons[key].disabled:
-			var center: Vector2 = marks[selected]
+			var center: Vector2 = marks.get(selected,target_slots(map_id).get(selected,Vector2.ZERO))
 			draw_arc(center, ABILITIES[key][0], 0, TAU, 96, Color("c53626"), 3)
 			for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
 				draw_line(center-axis*25,center+axis*25,Color("c53626"),3)
@@ -1533,7 +1657,7 @@ func draw_enemy_health() -> void:
 		if fraction >= 1.0 or fraction <= 0.0:
 			continue
 		for lift: int in [0, 9, 18]:
-			var bar := Rect2(board_to_screen(enemy.position) + Vector2(-13,(-62 if enemy.kind=="X" else -31)-lift), Vector2(26,5))
+			var bar := Rect2(board_to_screen(enemy.position) + Vector2(-13,(-62 if enemy.kind in ["X","Y","Z","Q"] else -31)-lift), Vector2(26,5))
 			var blocked := false
 			for other: Rect2 in occupied:
 				if other.intersects(bar):
@@ -1664,7 +1788,7 @@ func tactical(action: String, arg: String) -> void:
 				orders_tab = true
 				call("send_unit",arg)
 		"select","target","branch_power","branch_speed":
-			if paused or ended or not SLOTS[map_id].has(arg):
+			if paused or ended or not target_slots(map_id).has(arg):
 				return
 			orders_tab = false
 			rival_map_view = false
@@ -1683,14 +1807,14 @@ func clear_preview() -> void:
 
 func preview(kind: String) -> void:
 	clear_preview()
-	if in_menu or voice_only() or paused or ended or orders_tab or show_help or wave.index >= wave.limit or towers.has(selected):
+	if in_menu or voice_only() or paused or ended or orders_tab or show_help or wave.index >= wave.limit or towers.has(selected) or not build_slots(map_id).has(selected):
 		return
 	ghost = diorama.instance_for("towers/%s_0" % kind)
 	if ghost:
 		ghost_slot = selected
 		ghost_kind = kind
 		diorama.stage.add_child(ghost)
-		ghost.position = diorama.project_ground(SLOTS[map_id][selected])
+		ghost.position = diorama.project_ground(build_slots(map_id)[selected])
 
 # Render each shop icon once in an isolated world, without creating a Battle tower.
 func build_thumbnails() -> void:
@@ -1797,7 +1921,7 @@ func draw_traces() -> void:
 			overlay.draw_line(a,tip,red,3)
 		else:
 			overlay.draw_arc(b,37,0,TAU,48,Color(red,2-2*progress),5)
-			if not orders_tab and Vector2(shot.target).distance_to(SLOTS[map_id][selected]) < 2:
+			if not orders_tab and Vector2(shot.target).distance_to(target_slots(map_id).get(selected,Vector2(-1,-1))) < 2:
 				overlay.draw_rect(Rect2(1298,113,284,14),red,false,3)
 
 func draw_status(t: Tower) -> void:
@@ -1827,8 +1951,8 @@ func draw_status(t: Tower) -> void:
 			note(1300,545,"во время волны.",16,PAPER)
 			note(1290,590,message,15,PAPER,300)
 			return
-	note(1300,32,NAMES[selected],23,GOLD)
-	var detail := "Свободная позиция"
+	note(1300,32,slot_label(selected),23,GOLD)
+	var detail := "Свободная позиция" if build_slots(map_id).has(selected) else block_reason(map_id,selected) + " · цель"
 	if ghost:
 		detail = "%d кр. · радиус %d" % [Tower.DATA[ghost_kind][0],Tower.DATA[ghost_kind][3]]
 	if t:

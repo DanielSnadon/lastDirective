@@ -57,6 +57,9 @@ SUITES = (
     Suite("first_run_feedback", "tests/qa/first_run_feedback.gd", r"First run feedback:.*failures:\s*0"),
     Suite("menu_layout", "tests/qa/menu_layout.gd", r"Menu layout:.*failures:\s*0"),
     Suite("voice_backend_selection", "tests/voice/backend_selection.gd", r"Optional backend failures:\s*0"),
+    Suite("multiroute_grid", "tests/qa/multiroute_grid.gd", r"Multiroute \+ grid:.*failures:\s*0"),
+    Suite("grid_view", "tests/qa/grid_view.gd", r"Grid view checks:.*failures:\s*0", False),
+    Suite("voice_coordinates", "tests/voice/coordinates.gd", r"Coordinate.*(?:failures?:\s*0|0 failures)"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

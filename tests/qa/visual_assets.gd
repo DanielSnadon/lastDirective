@@ -4,7 +4,7 @@ extends SceneTree
 const Game := preload("res://scripts/core/main.gd")
 const Enemy := preload("res://scripts/core/enemy.gd")
 const MAP_IDS := ["river","port","canyon","tundra","marsh","forest","station","quarry","islands","ridge"]
-const FIGURES := {"S":"runner","H":"heavy","C":"shade","V":"shield","R":"spark","M":"moth","X":"colossus"}
+const FIGURES := {"S":"runner","H":"heavy","C":"shade","V":"shield","R":"spark","M":"moth","X":"colossus","Y":"obelisk","Z":"raven","Q":"mirage"}
 var failures := 0
 
 func _initialize() -> void:
@@ -21,7 +21,7 @@ func run() -> void:
 	root.add_child(game)
 	var art = game.diorama
 	await process_frame
-	check(art.transparent_bg and art.size == Vector2i(1280,720),"transparent figure overlay")
+	check(art.transparent_bg and art.size.x >= 1280 and art.size.y >= 720,"transparent figure overlay")
 	for id: String in MAP_IDS:
 		art.change_map(id)
 		check(is_instance_valid(art.terrain) and art.inclined,"true oblique terrain: "+id)

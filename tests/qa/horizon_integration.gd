@@ -119,7 +119,7 @@ func run() -> void:
 	game = menu()
 	await process_frame
 	await process_frame
-	check(String(ProjectSettings.get_setting("application/config/version","")) == "0.9.2","version metadata")
+	check(String(ProjectSettings.get_setting("application/config/version","")) == "0.10.0","version metadata")
 	check(game.in_menu and game.menu_page == "home","starts on home")
 	check(game.campaign.cleared_count(game.SLOTS) == OLD_IDS.size(),"legacy total is not inflated")
 	check(game.campaign.available(game.SLOTS).size() == OLD_IDS.size()+NEW_IDS.size(),"extended campaign")

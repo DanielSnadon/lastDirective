@@ -3,6 +3,7 @@ extends RefCounted
 ## All positions are in the same canvas coordinate system as the native buttons.
 
 const DossierSkin := preload("res://scripts/core/dossier_skin.gd")
+const Battle := preload("res://scripts/core/battle.gd")
 
 const PANEL := Rect2(228,162,1144,174)
 const CARD_ORIGIN := Vector2(242,165)
@@ -68,7 +69,7 @@ func waves_label(count: int) -> String:
 		return "%d волны" % count
 	return "%d волн" % count
 
-func configure_buttons(buttons: Dictionary, maps: Dictionary, wave_limits: Dictionary, slots: Dictionary) -> void:
+func configure_buttons(buttons: Dictionary, maps: Dictionary, wave_limits: Dictionary, _slots: Dictionary) -> void:
 	var index := 0
 	for id: String in maps:
 		var value: Button = buttons.get(id)
@@ -79,7 +80,7 @@ func configure_buttons(buttons: Dictionary, maps: Dictionary, wave_limits: Dicti
 			value.set_meta("illustrated_map_card",true)
 			# Visible captions are painted on the canvas. Native text and tooltip
 			# deliberately remain for keyboard focus and accessibility.
-			value.tooltip_text = "%s · %s · %s · %d позиций" % [maps[id],theme_name(id),waves_label(int(wave_limits.get(id,12))),slots.get(id,{}).size()]
+			value.tooltip_text = "%s · %s · %s · %d маршрута · %d позиций" % [maps[id],theme_name(id),waves_label(int(wave_limits.get(id,12))),Battle.routes_for_map(id).size(),Battle.build_slots(id).size()]
 		index += 1
 
 func preview_id(buttons: Dictionary, maps: Dictionary, chosen: String) -> String:
@@ -127,7 +128,7 @@ func miniature_point(rect: Rect2, world: Vector2) -> Vector2:
 	var vertices := miniature_top(rect)
 	return vertices[0] + (vertices[1]-vertices[0])*(world.x/WORLD_SIZE.x) + (vertices[3]-vertices[0])*(world.y/WORLD_SIZE.y)
 
-func draw_miniature(c: CanvasItem, id: String, rect: Rect2, route: Array, slots: Dictionary, emphasized := false) -> void:
+func draw_miniature(c: CanvasItem, id: String, rect: Rect2, routes: Array, slots: Dictionary, emphasized := false) -> void:
 	var verts := miniature_top(rect)
 	var thickness := clampf(rect.size.y*0.06,3,7)
 	var down := Vector2(0,thickness)
@@ -144,14 +145,16 @@ func draw_miniature(c: CanvasItem, id: String, rect: Rect2, route: Array, slots:
 		c.draw_polygon(verts,PackedColorArray([tint]),uv,texture)
 	else:
 		c.draw_colored_polygon(verts,accent.darkened(0.25))
-	var route_line := PackedVector2Array()
-	for point: Vector2 in route:
-		route_line.append(miniature_point(rect,point))
-	if route_line.size() >= 2:
-		c.draw_polyline(route_line,Color("203237ec"),4.2 if emphasized else 2.8,true)
-		c.draw_polyline(route_line,GOLD,2.1 if emphasized else 1.3,true)
-		c.draw_circle(route_line[0],3.1 if emphasized else 1.8,AQUA)
-		c.draw_colored_polygon(diamond(route_line[-1],Vector2.ONE*(4 if emphasized else 2.4)),TEXT)
+	for lane: int in routes.size():
+		var route_line := PackedVector2Array()
+		for point: Vector2 in routes[lane]:
+			route_line.append(miniature_point(rect,point))
+		if route_line.size() >= 2:
+			c.draw_polyline(route_line,Color("203237ec"),4.2 if emphasized else 2.8,true)
+			var tint := GOLD if lane==0 else AQUA
+			c.draw_polyline(route_line,tint,2.1 if emphasized else 1.3,true)
+			c.draw_circle(route_line[0],3.1 if emphasized else 1.8,tint)
+			c.draw_colored_polygon(diamond(route_line[-1],Vector2.ONE*(4 if emphasized else 2.4)),TEXT)
 	for point: Vector2 in slots.values():
 		var marker := miniature_point(rect,point)
 		var d := Vector2(3.2,2.3) if emphasized else Vector2(2.0,1.6)
@@ -162,7 +165,7 @@ func draw_miniature(c: CanvasItem, id: String, rect: Rect2, route: Array, slots:
 	verts.append(verts[0])
 	c.draw_polyline(verts,Color(accent,0.88),0.9,true)
 
-func draw_map_selector(c: CanvasItem, ui: RefCounted, buttons: Dictionary, maps: Dictionary, chosen: String, routes: Dictionary, slots: Dictionary, limits: Dictionary) -> void:
+func draw_map_selector(c: CanvasItem, ui: RefCounted, buttons: Dictionary, maps: Dictionary, chosen: String, _routes: Dictionary, slots: Dictionary, limits: Dictionary) -> void:
 	var index := 0
 	var preview := preview_id(buttons,maps,chosen)
 	for id: String in maps:
@@ -176,7 +179,7 @@ func draw_map_selector(c: CanvasItem, ui: RefCounted, buttons: Dictionary, maps:
 		var fill := Color("28484b") if active else Color("18363a").lightened(hover*0.12)
 		panel(c,rect,fill,edge,2.0 if active else 1.0,6.0)
 		var picture := Rect2(rect.position+Vector2(5,3),Vector2(rect.size.x-10,46))
-		draw_miniature(c,id,picture,routes[id],slots[id],active or focused)
+		draw_miniature(c,id,picture,Battle.routes_for_map(id),slots[id],active or focused)
 		c.draw_rect(Rect2(rect.position+Vector2(5,51),Vector2(3,19)),accent)
 		text(c,rect.position+Vector2(11,65),String(maps[id]),15,TEXT,99.0,true)
 		var tag := Rect2(rect.position+Vector2(110,52),Vector2(32,19))
@@ -194,11 +197,11 @@ func draw_map_selector(c: CanvasItem, ui: RefCounted, buttons: Dictionary, maps:
 	var selected_badge := "ВЫБРАНА" if preview == chosen else "ПРОСМОТР"
 	text(c,details.position+Vector2(12,20),String(maps[preview]),18,TEXT,190.0,true)
 	text(c,details.position+Vector2(215,20),selected_badge,11,GOLD if preview == chosen else AQUA,100.0,true,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_miniature(c,preview,Rect2(details.position+Vector2(9,26),Vector2(details.size.x-18,98)),routes[preview],slots[preview],true)
+	draw_miniature(c,preview,Rect2(details.position+Vector2(9,26),Vector2(details.size.x-18,98)),Battle.routes_for_map(preview),slots[preview],true)
 	c.draw_line(details.position+Vector2(12,128),details.position+Vector2(314,128),Color("7d9c9666"),1)
 	text(c,details.position+Vector2(12,145),theme_name(preview),14,DIM,180.0)
-	text(c,details.position+Vector2(192,145),"%s  ·  %d поз." % [waves_label(int(limits.get(preview,12))),slots[preview].size()],13,GOLD,122.0,true,HORIZONTAL_ALIGNMENT_RIGHT)
-	text(c,details.position+Vector2(12,158),"Нажмите на карту, чтобы выбрать" if preview != chosen else "Можно играть или выбрать другую",11,Color("92b6b0"),300.0)
+	text(c,details.position+Vector2(192,145),"%d пути · %d поз." % [Battle.routes_for_map(preview).size(),Battle.build_slots(preview).size()],13,GOLD,122.0,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	text(c,details.position+Vector2(12,158),"%s · выберите карту" % waves_label(int(limits.get(preview,12))) if preview != chosen else "%s · карта выбрана" % waves_label(int(limits.get(preview,12))),11,Color("92b6b0"),300.0)
 
 # Build location visuals are only indicators. Selection and construction remain
 # the Battle node's existing, independently tested logical slot operations.

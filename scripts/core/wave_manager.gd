@@ -1,6 +1,6 @@
 extends RefCounted
 
-# The original two maps retain their exact twelve-wave rhythm.
+# Preserve the original 12–20-wave cadence and final set piece; regional boss encounters replace some late ordinary waves.
 const GROUPS := ["I10", "I8 B2 I6", "I8 D5 B3", "I18 B5 D6", "B4 T2 I14 D6",
 	"D10 B8 T3 I16", "T4 I20 B10 D12",
 	"S12 B6 I12 D8 H4 T3", "H5 S14 C6 B8 I12 T4",
@@ -12,7 +12,8 @@ const MAP_LIMITS := {"river":12, "port":12, "canyon":14, "tundra":14, "marsh":14
 const NAMES := {
 	"I":"Пехота", "B":"БТР", "D":"Дрон", "T":"Танк",
 	"S":"Разведчик", "H":"Тяжёлый отряд", "C":"Призрак",
-	"R":"Искра", "V":"Щит", "M":"Мотылёк", "X":"Колосс"
+	"R":"Искра", "V":"Щит", "M":"Мотылёк", "X":"Колосс",
+	"Y":"Обелиск", "Z":"Ворон", "Q":"Мираж"
 }
 # Introducing variants gradually, with regional combinations.
 const INTRO := {
@@ -31,6 +32,26 @@ const EXTRA := [
 	"M18 R20 V12 C12 H8"
 ]
 const BOSS_WAVE := "V5 R8 H4 X1 M8 V4 T3 R8"
+# Varied later encounters: fewer accompanying units around a stronger boss.
+# The opening tutorial waves and the final cinematic 76-spawn count never
+# change, and the original Colossus remains the penultimate long-map boss.
+const BOSS_ENCOUNTERS := {
+	"Y":"H4 S10 Y1 B6 R12 D8",
+	"Z":"M6 I10 Z1 D8 V4 T3",
+	"Q":"C5 R10 Q1 V5 B8 S10"
+}
+const BOSSES_BY_MAP := {
+	"river":{10:"Y"},
+	"port":{10:"Z"},
+	"canyon":{10:"Q",13:"Y"},
+	"tundra":{10:"Z",13:"Q"},
+	"marsh":{10:"Q",13:"Z"},
+	"forest":{10:"Y",13:"Z"},
+	"station":{10:"Q",14:"Y"},
+	"quarry":{10:"Y",15:"Q"},
+	"islands":{10:"Z",15:"Q",16:"Y"},
+	"ridge":{10:"Q",14:"Y",17:"Z"},
+}
 var groups: Array[String] = []
 var steps: Array[float] = []
 var limit := 12
@@ -43,14 +64,14 @@ var delay := 0.0
 func _init(map_id := "river", spawn_spacing := 1.0) -> void:
 	limit = MAP_LIMITS.get(map_id, 12)
 	for i: int in GROUPS.size() - 1:
-		groups.append(INTRO.get(map_id, {}).get(i + 1, GROUPS[i]))
+		groups.append(encounter(map_id,i+1,INTRO.get(map_id, {}).get(i + 1, GROUPS[i])))
 		steps.append(STEP[i])
 	var extras := limit - GROUPS.size()
 	for i: int in extras:
 		# Boss encounter before the final (unchanged) cinematic wave: it is
 		# defeated by ordinary game health mechanics, not by the finale timer.
 		var boss := map_id in ["forest","station","quarry","islands","ridge"] and i == extras - 1
-		groups.append(BOSS_WAVE if boss else EXTRA[i % EXTRA.size()])
+		groups.append(BOSS_WAVE if boss else encounter(map_id, GROUPS.size()+i, EXTRA[i % EXTRA.size()]))
 		steps.append(0.94 if boss else maxf(0.84, 0.97 - i * 0.025))
 	# Keep the scripted finale cadence (1/39/76) identical in every mode;
 	# its difficulty still varies through enemies, income and starting funds.
@@ -58,6 +79,10 @@ func _init(map_id := "river", spawn_spacing := 1.0) -> void:
 		steps[i] *= clampf(spawn_spacing,0.7,1.4)
 	groups.append(GROUPS[-1])
 	steps.append(STEP[-1])
+
+static func encounter(map_id: String, wave_index: int, fallback: String) -> String:
+	var boss: String = BOSSES_BY_MAP.get(map_id,{}).get(wave_index,"")
+	return BOSS_ENCOUNTERS.get(boss,fallback)
 
 # A one-based preview of a scheduled wave. The dictionary preserves the
 # composition's first-appearance order and aggregates repeated groups.

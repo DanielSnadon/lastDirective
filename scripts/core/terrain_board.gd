@@ -29,6 +29,7 @@ var prop_points: Array[Vector2] = []
 var decor_count := 0
 var batches := {}
 var meshes := {}
+static var surface_grain: Texture2D
 
 func world(point: Vector2, height := 0.0) -> Vector3:
 	return Vector3(point.x/100.0,height,point.y/100.0)
@@ -51,6 +52,22 @@ func box(parent: Node3D, label: String, dimensions: Vector3, pos: Vector3, color
 	parent.add_child(model)
 	return model
 
+func ground_grain() -> Texture2D:
+	# Reusable fine material detail, rendered at native resolution on the
+	# existing illustration without magnifying or replacing its pixels.
+	# Tiny neutral variations retain the map's original palette at 4K.
+	if not surface_grain:
+		var image := Image.create_empty(128,128,false,Image.FORMAT_RGBA8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 79121
+		for y: int in 128:
+			for x: int in 128:
+				var value := rng.randf_range(.94,1.0)
+				image.set_pixel(x,y,Color(value,value,value,1))
+		image.generate_mipmaps()
+		surface_grain = ImageTexture.create_from_image(image)
+	return surface_grain
+
 func make_surface(texture: Texture2D, fallback_color: Color) -> MeshInstance3D:
 	# Explicit UVs keep art, board corners and unchanged gameplay coordinates
 	# oriented the same way regardless of engine/import platform.
@@ -63,6 +80,7 @@ func make_surface(texture: Texture2D, fallback_color: Color) -> MeshInstance3D:
 	arrays[Mesh.ARRAY_VERTEX] = positions
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -71,7 +89,12 @@ func make_surface(texture: Texture2D, fallback_color: Color) -> MeshInstance3D:
 	# The top is intentionally two-sided: the board is viewed from a camera
 	# above the ground; no accidental back-face cancellation on Compatibility.
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.detail_enabled = true
+	mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	mat.detail_albedo = ground_grain()
+	mat.uv2_scale = Vector3(24,14,1)
 	mesh.surface_set_material(0,mat)
 	var result := MeshInstance3D.new()
 	result.name = "PaintedGround"
@@ -176,12 +199,17 @@ func flush_props() -> void:
 		m.material_override = material
 		props.add_child(m)
 
-func safe_point(p: Vector2, route: Array, slots: Dictionary, spacing := 53.0) -> bool:
-	for i: int in range(route.size()-1):
-		if p.distance_to(Geometry2D.get_closest_point_to_segment(p,route[i],route[i+1])) < 88.0:
-			return false
-	for marker: Vector2 in slots.values():
-		if p.distance_to(marker) < 79.0:
+func safe_point(p: Vector2, routes: Array, slots: Dictionary, spacing := 53.0) -> bool:
+	for route: Array in routes:
+		for i: int in range(route.size()-1):
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p,route[i],route[i+1])) < 88.0:
+				return false
+	for key: String in slots:
+		var marker: Vector2 = slots[key]
+		# Grid centres are more numerous than named pads. Leave enough visual
+		# clearance around both; scenery can live in corners of a legal cell.
+		var radius := 79.0 if key.length() != 2 else 43.0
+		if p.distance_to(marker) < radius:
 			return false
 	for other: Vector2 in prop_points:
 		if p.distance_to(other) < spacing:
@@ -253,7 +281,7 @@ func make_bridge() -> void:
 		for i: int in 4:
 			box(paths,"BridgePost",Vector3(.058,.17,.058),Vector3(x,.088,3.04+float(i)*.35),Color("946c48"))
 
-func create(region: String, texture: Texture2D, route: Array, slots: Dictionary, low := false) -> Node3D:
+func create(region: String, texture: Texture2D, routes: Array, slots: Dictionary, low := false) -> Node3D:
 	var profile: Dictionary = STYLE.get(region,STYLE["river"])
 	var earth := Color(profile.earth)
 	var stone := Color(profile.stone)
@@ -280,9 +308,15 @@ func create(region: String, texture: Texture2D, route: Array, slots: Dictionary,
 	paths = Node3D.new()
 	paths.name = "RaisedRoads"
 	terrain.add_child(paths)
-	road_layer(route,.64,.008,road.darkened(.38),"RoadBevel")
-	road_layer(route,.54,.014,road.darkened(.11),"RoadEdge")
-	road_layer(route,.44,.020,road,"RoadSurface")
+	# Separate meshes for every supplied lane. Primary road retains the
+	# original colour; the secondary lanes are slightly cooler and narrower.
+	for lane: int in routes.size():
+		var route: Array = routes[lane]
+		var hue := road if lane==0 else road.lerp(Color("9da6a1"),.34)
+		var width := 1.0 if lane==0 else .90
+		road_layer(route,.64*width,.008+lane*.0004,hue.darkened(.38),"RoadBevel%d" % lane)
+		road_layer(route,.54*width,.014+lane*.0004,hue.darkened(.11),"RoadEdge%d" % lane)
+		road_layer(route,.44*width,.020+lane*.0004,hue,"RoadSurface%d" % lane)
 	if region == "river":
 		make_bridge()
 	props = Node3D.new()
@@ -293,14 +327,14 @@ func create(region: String, texture: Texture2D, route: Array, slots: Dictionary,
 	rng.seed = int(region.hash())+911
 	var wanted := int(profile.trees)
 	var style: String = profile.props
-	var count := (12 if low else 30) + (0 if style in ["canyon","quarry"] else int(wanted*.20))
+	var count := (12 if low else 25) + (0 if style in ["canyon","quarry"] else int(wanted*.16))
 	var image := texture.get_image() if texture else null
 	var added := 0
 	for i: int in 400:
 		if added >= count:
 			break
 		var p := Vector2(rng.randf_range(42,1238),rng.randf_range(34,686))
-		if not safe_point(p,route,slots) or water_at(image,p):
+		if not safe_point(p,routes,slots) or water_at(image,p):
 			continue
 		var factor := rng.randf_range(.66,1.22)
 		var yaw := rng.randf_range(0,TAU)
@@ -318,24 +352,26 @@ func create(region: String, texture: Texture2D, route: Array, slots: Dictionary,
 		else:
 			boulder(p,factor*(1.35 if style in ["canyon","quarry","winter"] else .78),stone.lerp(stone.darkened(.15),rng.randf()),yaw)
 	decor_count = added
-	# Painted lane accents as shared tiny geometry, following exact old route.
-	for i: int in range(route.size()-1):
-		var a: Vector2 = route[i]
-		var b: Vector2 = route[i+1]
-		var heading := a.direction_to(b)
-		var length := a.distance_to(b)
-		for j: int in range(22,int(length)-15,30):
-			var p := a+heading*float(j)
-			if p.x<12 or p.x>1268 or p.y<12 or p.y>708 or (region=="river" and p.x>565 and p.x<635 and p.y>295 and p.y<415):
-				continue
-			append_prop("strip",world(p,.029),Vector3.ONE,-heading.angle()+PI/2,road.darkened(.3))
+	# Painted lane accents as shared tiny geometry on all paths; no gameplay
+	# geometry is duplicated or approximated here.
+	for route: Array in routes:
+		for i: int in range(route.size()-1):
+			var a: Vector2 = route[i]
+			var b: Vector2 = route[i+1]
+			var heading := a.direction_to(b)
+			var length := a.distance_to(b)
+			for j: int in range(22,int(length)-15,30):
+				var p := a+heading*float(j)
+				if p.x<12 or p.x>1268 or p.y<12 or p.y>708 or (region=="river" and p.x>565 and p.x<635 and p.y>295 and p.y<415):
+					continue
+				append_prop("strip",world(p,.029),Vector3.ONE,-heading.angle()+PI/2,road.darkened(.3))
 	flush_props()
 	# Two or three tiny lanterns at non-interactive scenic positions. Their
 	# warm, non-shadow-casting glow grows during the visual night transition.
 	for p: Vector2 in [Vector2(48,75),Vector2(1230,690),Vector2(1200,55),Vector2(69,655),Vector2(1110,345)]:
 		if lamps.size() >= (2 if low else 3):
 			break
-		if safe_point(p,route,slots,37.0) and not water_at(image,p):
+		if safe_point(p,routes,slots,37.0) and not water_at(image,p):
 			add_lamp(p)
 	return terrain
 

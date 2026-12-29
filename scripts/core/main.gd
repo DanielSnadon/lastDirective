@@ -40,6 +40,8 @@ var chosen_map := "river"
 var duel := false
 const CoopSession := preload("coop_session.gd")
 var coop := CoopSession.new()
+const CoopLanController := preload("coop_lan_controller.gd")
+var coop_lan := CoopLanController.new()
 var coop_choice := false
 var orders_tab := false
 var rival_map_view := false
@@ -154,7 +156,8 @@ func _ready() -> void:
 	button("directive","Огонь по своим координатам",435,414,410,request_directive)
 	button("voice","Играть с голосом",420,570,365,choose_mode.bind(true))
 	button("silent","Играть без голоса",815,570,365,choose_mode.bind(false))
-	for key: String in ["voice","silent"]:
+	button("coop_lan","LAN · Хост / Гость",420,570,365,coop_lan.open)
+	for key: String in ["voice","silent","coop_lan"]:
 		var b: Button = buttons[key]
 		b.size.y = 68
 		b.add_theme_font_size_override("font_size",25)
@@ -195,6 +198,9 @@ func _ready() -> void:
 	wave_started.connect(practice_wave_started)
 	attach("Voice","res://scripts/voice/voice.gd")
 	attach("Radio","res://scripts/audio/radio.gd")
+	coop_lan.name = "CoopLanController"
+	add_child(coop_lan)
+	coop_lan.bind(self)
 	radio_presentation.name = "RadioPresentation"
 	add_child(radio_presentation)
 	radio_presentation.bind_source(get_node_or_null("Radio"),self)
@@ -278,6 +284,7 @@ func normal_speed() -> void:
 	pace = 1
 
 func open_menu() -> void:
+	coop_lan.stop()
 	coop.stop()
 	close_audio_settings()
 	if is_instance_valid(difficulty_dialog):
@@ -447,12 +454,13 @@ func refresh_campaign_menu() -> void:
 	for key: String in MAPS:
 		buttons[key].visible = quick or training
 		buttons[key].set_pressed_no_signal(key == chosen_map)
-	for key: String in ["defense","duel","coop","learn","voice","silent"]:
+	for key: String in ["defense","duel","coop","learn","voice","silent","coop_lan"]:
 		buttons[key].visible = quick
 	buttons.learn.visible = quick and not coop_choice
 	buttons.voice.visible = quick and not coop_choice
+	buttons.coop_lan.visible = quick and coop_choice and coop_lan.available()
 	buttons.silent.text = "Играть вдвоём" if coop_choice and quick else "Играть без голоса"
-	buttons.silent.position.x = 620 if coop_choice and quick else 815
+	buttons.silent.position.x = 620 if coop_choice and quick and not coop_lan.available() else 815
 	for key: String in ["home","campaign","quick","training"]:
 		var nav: Button = buttons["mnav_"+key]
 		nav.show()
@@ -515,7 +523,7 @@ func draw_menu() -> void:
 			note(230,502,"ДВА ИГРОКА · ОБЩАЯ КАРТА И БЮДЖЕТ" if coop_choice else "СПОСОБ УПРАВЛЕНИЯ",17,GOLD,1140)
 			if coop_choice:
 				note(230,530,"P1: мышь / F2 · P2: геймпад (крестовина, A, Y) или J/L, I/K, U, O",18,PAPER,1140)
-			note(230,655,"Локально, на одном экране · волны после готовности обоих" if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
+			note(230,655,("Локально или LAN (Hamachi) · волны после готовности обоих" if coop_lan.available() else "Локально, на одном экране · волны после готовности обоих") if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
 		"training":
 			ui.draw_mode_chrome(self)
 			note(230,150,"ПОЛИГОН · ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
@@ -765,12 +773,15 @@ func practice_check_phrase(raw: String, map: String) -> String:
 	return "\n".join(lines)
 
 func menu_dialog_open() -> bool:
+	if coop_lan.modal_open():
+		return true
 	for dialog: Window in [audio_dialog,voice_practice_dialog,difficulty_dialog]:
 		if is_instance_valid(dialog) and dialog.visible:
 			return true
 	return false
 
 func close_menu_dialogs() -> void:
+	coop_lan.hide_lobby()
 	for dialog: Window in [audio_dialog,voice_practice_dialog,difficulty_dialog]:
 		if is_instance_valid(dialog):
 			dialog.hide()
@@ -1158,6 +1169,8 @@ func request_wave_start() -> void:
 		start_wave()
 
 func coop_request_ready(player: int) -> void:
+	if coop_lan.host_waiting() or (coop_lan.mode == "host" and player == 2):
+		return
 	if not coop.toggle_ready(self,player):
 		return
 	message = "P%d · %s" % [player,"готов" if coop.ready[player-1] else "готовность отменена"]
@@ -1165,6 +1178,16 @@ func coop_request_ready(player: int) -> void:
 		start_wave()
 	refresh()
 	queue_redraw()
+
+func coop_set_network_ready(value: bool, epoch: int) -> bool:
+	if coop_lan.mode != "host" or not coop_lan.connected or not coop.set_ready(self,2,value,epoch):
+		return false
+	message = "P2 · %s" % ["готов" if value else "готовность отменена"]
+	if coop.both_ready():
+		start_wave()
+	refresh()
+	queue_redraw()
+	return true
 
 func maintenance(action: String, slot_id: String) -> void:
 	var before: int = money
@@ -1189,7 +1212,7 @@ func issue(action: String, key: String) -> void:
 func _input(event: InputEvent) -> void:
 	if menu_dialog_open():
 		return
-	if coop.active and coop.handle_input(self,event):
+	if coop.active and coop_lan.mode != "host" and coop.handle_input(self,event):
 		get_viewport().set_input_as_handled()
 		refresh()
 		queue_redraw()
@@ -1335,7 +1358,7 @@ func refresh() -> void:
 	var failed := voice_only() and voice_failed()
 	for key: String in buttons:
 		var b: Button = buttons[key]
-		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel","coop"] or campaign_menu_button(key)
+		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel","coop","coop_lan"] or campaign_menu_button(key)
 		var accessible := in_menu or not voice_only() or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill"]
 		b.mouse_filter = Control.MOUSE_FILTER_STOP if accessible else Control.MOUSE_FILTER_IGNORE
 		b.focus_mode = Control.FOCUS_ALL if accessible else Control.FOCUS_NONE
@@ -1428,8 +1451,8 @@ func refresh() -> void:
 	buttons.start.disabled = ended or paused or wave.active
 	buttons.start.text = "Волна %d / %d" % [wave.index,wave.limit] if wave.active or ended else "Начать волну %d" % (wave.index+1)
 	if coop.active and not wave.active and not ended:
-		buttons.start.text = "P1: готов ✓" if coop.ready[0] else "P1: готовность"
-		buttons.start.disabled = locked or wave.index >= wave.limit or pending_sale != null
+		buttons.start.text = "Ожидание P2" if coop_lan.host_waiting() else ("P1: готов ✓" if coop.ready[0] else "P1: готовность")
+		buttons.start.disabled = locked or wave.index >= wave.limit or pending_sale != null or coop_lan.host_waiting()
 		buttons.start.tooltip_text = "Волна начинается после готовности обоих; нажмите повторно для отмены"
 	else:
 		buttons.start.tooltip_text = ""
@@ -2065,7 +2088,7 @@ func draw_guidance() -> void:
 		var panel := Rect2(190,83,900,520)
 		overlay.draw_rect(panel,INK)
 		overlay.draw_rect(panel,GOLD,false,2)
-		guide_text(130,("Кооператив · " if coop.active else "Приказы · ") + MAPS[map_id],GOLD)
+		guide_text(130,("LAN · Кооператив · " if coop_lan.mode == "host" else "Кооператив · " if coop.active else "Приказы · ") + MAPS[map_id],GOLD)
 		for i: int in lines.size():
 			guide_text(183+i*42,lines[i],PAPER)
 		guide_text(573,"Закрыть помощь" if voice_only() else "F2 · Текстовый приказ     Esc · Закрыть помощь",GOLD)
@@ -2415,9 +2438,11 @@ func draw_task_panel() -> void:
 	elif coop.active:
 		title = "P1 %s · P2 %s · общий бюджет %d кр." % ["ГОТОВ" if coop.ready[0] else "ОЖИДАНИЕ","ГОТОВ" if coop.ready[1] else "ОЖИДАНИЕ",money] if not wave.active else "СОВМЕСТНАЯ ОБОРОНА · общий бюджет %d кр." % money
 		detail = "P2 · %s · %s" % [slot_label(coop.slot),coop.action_caption(self)]
+		if coop_lan.mode == "host":
+			detail += "  |  "+coop_lan.host_status()
 		if not coop.last_result.is_empty():
 			detail += "  |  "+coop.last_result
-		else:
+		elif coop_lan.mode != "host":
 			detail += "  ·  J/L позиция · I/K действие · U выполнить · O готов"
 		detail = fit_ui_text(detail,830,17)
 	elif practice_active():

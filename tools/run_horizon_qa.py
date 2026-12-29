@@ -63,6 +63,9 @@ SUITES = (
     Suite("duel_view", "tests/qa/duel_view.gd", r"Duel view:.*failures:\s*0", False),
     Suite("local_coop", "tests/qa/local_coop.gd", r"Local co-op:.*failures:\s*0"),
     Suite("soundtrack_choices", "tests/qa/soundtrack_choices.gd", r"Soundtrack and all-mode intro:.*failures:\s*0"),
+    Suite("coop_network", "tests/qa/coop_network.gd", r"LAN two ENet peers:.*failures:\s*0"),
+    Suite("coop_remote_panel", "tests/qa/coop_remote_panel.gd", r"LAN remote panel:.*failures:\s*0"),
+    Suite("lan_coop_integration", "tests/qa/lan_coop_integration.gd", r"LAN co-op integration:.*failures:\s*0"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

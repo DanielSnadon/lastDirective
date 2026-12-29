@@ -69,9 +69,10 @@ func open() -> void:
 	if is_instance_valid(lobby):
 		lobby.queue_free()
 	lobby = AcceptDialog.new()
-	var content: VBoxContainer = game.configure_dialog(lobby,"Сеть · Кооператив P1/P2","Назад",Vector2i(700,620))
+	var competitive: bool = game.local_duel_choice
+	var content: VBoxContainer = game.configure_dialog(lobby,"Сеть · Дуэль P1/P2" if competitive else "Сеть · Кооператив P1/P2","Назад",Vector2i(700,620))
 	var desc := Label.new()
-	desc.text = "ПК + ПК: LAN / Hamachi, UDP. Для телефона ниже откройте локальный браузерный пульт (TCP). В обоих вариантах хост владеет общей игрой."
+	desc.text = "Дуэль на одном мониторе: P1 управляет левой картой, телефон P2 — правой. Для дуэли используйте браузерный пульт ниже." if competitive else "ПК + ПК: LAN / Hamachi, UDP. Для телефона ниже откройте локальный браузерный пульт (TCP). В обоих вариантах хост владеет общей игрой."
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(desc)
 	var address := LineEdit.new()
@@ -97,11 +98,13 @@ func open() -> void:
 	host_button.name = "HostGame"
 	host_button.text = "Создать хост · P1"
 	host_button.custom_minimum_size.y = 42
+	host_button.disabled = competitive
 	content.add_child(host_button)
 	var join_button := Button.new()
 	join_button.name = "JoinGame"
 	join_button.text = "Присоединиться · P2"
 	join_button.custom_minimum_size.y = 42
+	join_button.disabled = competitive
 	content.add_child(join_button)
 	var separator := HSeparator.new()
 	content.add_child(separator)
@@ -162,7 +165,7 @@ func open() -> void:
 	lobby.popup_centered(game.bounded_dialog_size(Vector2i(700,620)))
 
 func start_host(requested_port := DEFAULT_PORT, bind_address := "*") -> Error:
-	if not available() or not game.in_menu or game.menu_page != "quick":
+	if not available() or not game.in_menu or game.menu_page != "quick" or game.local_duel_choice:
 		return ERR_UNAVAILABLE
 	stop()
 	port = requested_port
@@ -188,7 +191,8 @@ func start_phone(requested_port := Phone.DEFAULT_PORT, bind_address := "") -> Er
 		mode = ""
 		return result
 	hide_lobby()
-	game.set_coop_mode()
+	if not game.local_duel_choice:
+		game.set_coop_mode()
 	game.choose_mode(false)
 	game.message = host_status()
 	game.refresh()
@@ -206,7 +210,7 @@ func reset_phone_pairing() -> bool:
 
 
 func join_host(address: String, requested_port := DEFAULT_PORT) -> Error:
-	if not available() or not game.in_menu or address.is_empty():
+	if not available() or not game.in_menu or address.is_empty() or game.local_duel_choice:
 		return ERR_INVALID_PARAMETER
 	stop()
 	port = requested_port
@@ -237,6 +241,8 @@ func stop() -> void:
 		phone.stop()
 	if previous in ["host","phone"] and game.coop.active:
 		game.coop.clear_ready()
+	if previous == "phone" and game.local_duel.active:
+		game.local_duel.clear_ready()
 
 func _guest_closed() -> void:
 	if mode == "guest":
@@ -247,6 +253,17 @@ func _guest_closed() -> void:
 func _connection_changed(value: bool, detail: String) -> void:
 	var before := connected
 	connected = value
+	if mode == "phone" and game.local_duel.active:
+		if before != connected:
+			game.local_duel.clear_ready()
+			if before and not connected and game.local_duel.result.is_empty() and game.local_duel.round_open:
+				game.paused = true
+				game.local_duel.p2.paused = true
+				game.message = "P2 отключился · обе карты на паузе"
+			else:
+				game.message = host_status()
+			game.refresh()
+		return
 	if not is_network_host() or not game.coop.active:
 		return
 	if before != connected:

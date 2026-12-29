@@ -48,6 +48,10 @@ SUPPORT = ("авиа удар", "авиация", "залп", "артиллер�
 def build():
     phrases = {"[unk]", "не", "нет", "или", "и", "потом", "затем", "пожалуйста"}
     phrases.update(GENERAL)
+    # Sprint 19 exact natural examples, each model word was validated
+    # against the actual bundled Russian lexicon. T-one does not use this.
+    natural = Path(__file__).with_name("voice_natural_grammar.json")
+    phrases.update(json.loads(natural.read_text(encoding="utf-8")))
     for letter in LETTERS + ALT_LETTERS:
         for row in ROWS:
             for cell in (f"{letter} {row}", f"{row} {letter}"):

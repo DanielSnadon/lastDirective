@@ -91,8 +91,8 @@ static func _anchor(raw: String, restricted: String, parsed: Dictionary, parser:
 				for ref: String in parser.FORMS[family]:
 					if parser.FORMS[family][ref] != object_id and _contains_phrase(raw,ref):
 						return false
-			for verb: String in FreeSpeech.BUILD_VERBS:
-				if FreeSpeech.BUILD_VERBS[verb] == action and _contains_phrase(raw,verb) and _close(raw,restricted,parser,0.28):
+			for verb: String in FreeSpeech.BUILD_VERBS.keys()+FreeSpeech.NATURAL_BUILD_VERBS.keys():
+				if FreeSpeech._build_verb(verb) == action and _contains_phrase(raw,verb) and _close(raw,restricted,parser,0.28):
 					return true
 			return false
 	if action.begins_with("branch_named:") or action.begins_with("skill_named:"):
@@ -110,8 +110,8 @@ static func _anchor(raw: String, restricted: String, parsed: Dictionary, parser:
 		for word: String in Coordinates.MARKERS:
 			if _contains_phrase(raw,word):
 				return true
-	for verb: String in FreeSpeech.TARGET_VERBS:
-		if FreeSpeech.TARGET_VERBS[verb] == action and _contains_phrase(raw,verb):
+	for verb: String in FreeSpeech.TARGET_VERBS.keys()+FreeSpeech.NATURAL_TARGET_VERBS.keys():
+		if str(FreeSpeech.TARGET_VERBS.get(verb,FreeSpeech.NATURAL_TARGET_VERBS.get(verb,""))) == action and _contains_phrase(raw,verb):
 			return true
 	return false
 

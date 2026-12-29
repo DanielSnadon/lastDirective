@@ -73,6 +73,11 @@ SUITES = (
     Suite("command_sheet", "tests/qa/command_sheet.gd", r"Command sheet:.*failures:\s*0"),
     Suite("voice_runtime_recovery", "tests/voice/runtime_recovery.gd", r"Local runtime recovery:.*0 failures"),
     Suite("voice_named_actions", "tests/voice/named_actions.gd", r"Named voice actions:.*0 failures"),
+    Suite("enemy_preview", "tests/qa/enemy_preview.gd", r"Enemy scale and previews:.*failures:\s*0", False),
+    Suite("local_duel", "tests/qa/local_duel.gd", r"Local head-to-head duel:.*failures:\s*0"),
+    Suite("phone_duel_http", "tests/qa/phone_duel_http.gd", r"Phone duel HTTP:.*failures:\s*0"),
+    Suite("sprint19_modes", "tests/qa/sprint19_modes.gd", r"Sprint19 mode isolation:.*failures:\s*0"),
+    Suite("voice_natural_variants", "tests/voice/natural_variants.gd", r"Natural variants:.*\b0 failures"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

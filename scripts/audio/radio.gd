@@ -765,8 +765,18 @@ func _on_finale_started() -> void:
 func _on_battle_ended() -> void:
 	if _ended:
 		return
-	_ended = true
 	var controller := get_parent()
+	# Human-versus-human matches are decided by both boards together.
+	# Finishing one board is not victory/defeat for the match, and the
+	# single-player outcome recordings would misstate a draw or P2 win.
+	if controller and "local_duel" in controller and controller.local_duel.active:
+		if controller.local_duel.result.is_empty():
+			return
+		_ended = true
+		_stop_all()
+		_effect(preload("res://audio/dispatch/stamp.ogg"))
+		return
+	_ended = true
 	var real_end := controller and "ended" in controller and bool(controller.get("ended"))
 	var result := str(controller.get("outcome")) if real_end and "outcome" in controller else ""
 	var victory := _phase == "victory" or (real_end and result == "ДИРЕКТИВА ВЫПОЛНЕНА")

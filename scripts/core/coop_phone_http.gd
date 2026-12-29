@@ -53,6 +53,27 @@ static func local_addresses() -> Array[String]:
 func bind(owner: Node) -> void:
 	game = owner
 
+func _duel_active() -> bool:
+	return is_instance_valid(game) and "local_duel" in game and game.local_duel.active
+
+func _match_active() -> bool:
+	return is_instance_valid(game) and not game.in_menu and (_duel_active() or game.coop.active)
+
+func _plan_epoch() -> int:
+	return int(game.local_duel.plan_epoch if _duel_active() else game.coop.plan_epoch)
+
+func _apply_order(intent: Dictionary) -> Dictionary:
+	# The authenticated browser controls the P2 adapter chosen by the host;
+	# it cannot choose or address a different player or board.
+	if _duel_active():
+		return game.local_duel.apply_remote(game,intent)
+	return game.coop.apply_remote(game,intent)
+
+func _set_ready(value: bool, epoch: int) -> bool:
+	if _duel_active():
+		return game.local_duel_set_network_ready(value,epoch)
+	return game.coop_set_network_ready(value,epoch)
+
 func new_pin() -> void:
 	var previous := pin
 	var fresh := Crypto.new().generate_random_bytes(4)
@@ -237,7 +258,7 @@ func _request(data: PackedByteArray) -> PackedByteArray:
 		return _response(200,"text/html; charset=utf-8",PAGE.HTML)
 	if path not in ["/api/pair","/api/state","/api/order","/api/ready","/api/leave"]:
 		return _json(404,{"error":"Неизвестный адрес"})
-	if not game or not game.coop.active or game.in_menu:
+	if not _match_active():
 		return _json(503,{"error":"Партия не запущена"})
 	var body := {}
 	if method=="POST":
@@ -328,13 +349,13 @@ func _command(path: String, body: Dictionary) -> PackedByteArray:
 	last_payload=payload
 	var accepted := false
 	var message := "План обновлён · обновите состояние"
-	if int(body.epoch)==game.coop.plan_epoch:
+	if int(body.epoch)==_plan_epoch():
 		if path=="/api/order":
-			var result: Dictionary = game.coop.apply_remote(game,intent)
+			var result: Dictionary = _apply_order(intent)
 			accepted=bool(result.accepted)
 			message=str(result.message)
 		else:
-			accepted=game.coop_set_network_ready(bool(body.ready),int(body.epoch))
+			accepted=_set_ready(bool(body.ready),int(body.epoch))
 			message="Готовность подтверждена" if accepted else "Готовность недоступна"
 	game.refresh()
 	game.queue_redraw()
@@ -342,7 +363,15 @@ func _command(path: String, body: Dictionary) -> PackedByteArray:
 	return _json(200,last_ack)
 
 func _state() -> Dictionary:
+	if _duel_active():
+		# The separate duel adapter publishes only P2's actionable board,
+		# with the other player's public scoreboard for comparison.
+		var duel_snapshot: Dictionary = game.local_duel.make_snapshot(game)
+		duel_snapshot.mode = "duel"
+		duel_snapshot.next_seq = last_sequence+1
+		return duel_snapshot
 	var snapshot: Dictionary = game.coop.make_snapshot(game)
+	snapshot.mode = "coop"
 	snapshot.next_seq=last_sequence+1
 	snapshot.map_name=game.NAMES.get(game.map_id,game.map_id)
 	snapshot.cells=[]

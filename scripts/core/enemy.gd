@@ -1,5 +1,7 @@
 extends PathFollow2D
 
+## Presentation only: does not change hit positions, speed, collision or stats.
+const VISUAL_SCALE := 1.5
 const BOSSES := ["X","Y","Z","Q"]
 const BASE := {"S":"I","H":"B","C":"D","R":"I","V":"B","M":"D","X":"T","Y":"T","Z":"D","Q":"B"}
 const TINT := {"S":Color("ffba36"),"H":Color("9977dc"),"C":Color("42e5ed"),
@@ -109,6 +111,8 @@ func hit(amount: int) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	# Scale fallback shapes, unit letter badges and cosmetic status rings together.
+	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE*VISUAL_SCALE)
 	if kind in TINT:
 		draw_circle(Vector2(15,-14),10,Color("162831"))
 		draw_string(ThemeDB.fallback_font,Vector2(7,-9),kind,HORIZONTAL_ALIGNMENT_CENTER,16,14,TINT[kind])
@@ -134,6 +138,8 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2(-r,-13,2*r,26), ink)
 		draw_string(ThemeDB.fallback_font, Vector2(-6,6), kind, HORIZONTAL_ALIGNMENT_CENTER,12,16,Color.WHITE)
+
+	draw_set_transform(Vector2.ZERO)
 
 func health_fraction() -> float:
 	return float(hp) / max_hp

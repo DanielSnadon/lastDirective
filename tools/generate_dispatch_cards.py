@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Original arcade dispatch illustrations; six portraits use the actual authored GLBs.
-Use --variants-only to regenerate only the updated six figures.
+"""Original arcade dispatch illustrations; all fourteen portraits use the actual game GLBs.
+Use --variants-only for the six special ordinary figures, --briefing-only
+for the four base and four boss previews.
 """
 from PIL import Image, ImageDraw
 from pathlib import Path
@@ -8,13 +9,32 @@ import math, json, struct, io, sys
 import numpy as np
 OUT=Path(__file__).resolve().parents[1]/"assets/ui/dispatch"
 OUT.mkdir(parents=True,exist_ok=True)
-pal={"I":"#d4ad83","S":"#e7cb75","B":"#bc9d84","D":"#80c9df","R":"#ecad62","C":"#73d3b9","V":"#9dcbab","H":"#b9a2c9","M":"#d7b4e7","T":"#dfa37e"}
+pal={"I":"#d4ad83","S":"#e7cb75","B":"#bc9d84","D":"#80c9df","R":"#ecad62","C":"#73d3b9","V":"#9dcbab","H":"#b9a2c9","M":"#d7b4e7","T":"#dfa37e","X":"#f8a363","Y":"#b9d1c9","Z":"#e4b7f5","Q":"#f6bafa"}
 def rgb(h):return tuple(bytes.fromhex(h[1:]))
 
-# Our six compact, unindexed original GLBs have embedded textures. Draw their
-# actual facets using one orthographic light/view, so portraits reflect the
-# same shape as the unit rather than a generic recoloured symbol.
-ROLE_MODELS={"S":"runner","R":"spark","H":"heavy","V":"shield","C":"shade","M":"moth"}
+# Draw the actual game model geometry, including the base units' node transforms.
+VARIANT_CODES=("S","R","H","V","C","M")
+ROLE_MODELS={"I":"infantry","B":"apc","D":"drone","T":"tank","S":"runner","R":"spark","H":"heavy","V":"shield","C":"shade","M":"moth","X":"colossus","Y":"obelisk","Z":"raven","Q":"mirage"}
+
+def node_matrix(node):
+    if 'matrix' in node:
+        return np.array(node['matrix'],dtype=float).reshape((4,4)).T
+    x,y,z,w=node.get('rotation',[0,0,0,1]); scale=np.array(node.get('scale',[1,1,1]))
+    rot=np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
+                  [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
+                  [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
+    result=np.eye(4);result[:3,:3]=rot@np.diag(scale);result[:3,3]=node.get('translation',[0,0,0])
+    return result
+
+def scene_meshes(doc):
+    def walk(index, parent):
+        node=doc['nodes'][index];world=parent@node_matrix(node)
+        if 'mesh' in node:
+            yield doc['meshes'][node['mesh']],world
+        for child in node.get('children',[]):
+            yield from walk(child,world)
+    for node in doc['scenes'][doc.get('scene',0)]['nodes']:
+        yield from walk(node,np.eye(4))
 
 def role_portrait(draw, code, ss):
     path=OUT.parents[1]/"art"/"enemies"/(ROLE_MODELS[code]+".glb")
@@ -25,15 +45,21 @@ def role_portrait(draw, code, ss):
     right=np.array([math.cos(yaw),0,-math.sin(yaw)]);up=np.cross(eye,right)
     light_dir=np.array([.38,.88,.29]); light_dir/=np.linalg.norm(light_dir)
     triangles=[]
-    for mesh in doc['meshes']:
+    for mesh,transform in scene_meshes(doc):
         for p in mesh['primitives']:
             a=doc['accessors'][p['attributes']['POSITION']]; v=doc['bufferViews'][a['bufferView']]
-            vertices=np.frombuffer(payload,dtype='<f4',count=a['count']*3,offset=v.get('byteOffset',0)).reshape(-1,3)
-            material=doc['materials'][p['material']]
-            tex_id=material['pbrMetallicRoughness']['baseColorTexture']['index']
-            v=doc['bufferViews'][doc['images'][doc['textures'][tex_id]['source']]['bufferView']]
-            texture=Image.open(io.BytesIO(payload[v['byteOffset']:v['byteOffset']+v['byteLength']])).convert('RGB')
-            color=np.asarray(texture,dtype=float).mean(axis=(0,1))
+            vertices=np.frombuffer(payload,dtype='<f4',count=a['count']*3,offset=v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,3)
+            if not np.array_equal(transform,np.eye(4)):
+                vertices=vertices@transform[:3,:3].T+transform[:3,3]
+            material=doc['materials'][p['material']]['pbrMetallicRoughness']
+            if 'baseColorTexture' in material:
+                tex_id=material['baseColorTexture']['index']
+                v=doc['bufferViews'][doc['images'][doc['textures'][tex_id]['source']]['bufferView']]
+                texture=Image.open(io.BytesIO(payload[v['byteOffset']:v['byteOffset']+v['byteLength']])).convert('RGB')
+                color=np.asarray(texture,dtype=float).mean(axis=(0,1))
+            else:
+                linear=np.array(material.get('baseColorFactor',[1,1,1,1])[:3],dtype=float)
+                color=255*np.where(linear<=.0031308,12.92*linear,1.055*np.power(linear,1/2.4)-.055)
             for tri in vertices.reshape(-1,3,3):
                 normal=np.cross(tri[1]-tri[0],tri[2]-tri[0]); n=np.linalg.norm(normal)
                 if n<1e-8:continue
@@ -49,7 +75,7 @@ def role_portrait(draw, code, ss):
         pts=(xy-center)*scale+offset
         draw.polygon([tuple(np.rint(v*ss).astype(int)) for v in pts], fill=c)
 
-selected={code:col for code,col in pal.items() if '--variants-only' not in sys.argv or code in ROLE_MODELS}
+selected={code:col for code,col in pal.items() if ('--variants-only' not in sys.argv or code in VARIANT_CODES) and ('--briefing-only' not in sys.argv or code not in VARIANT_CODES)}
 for code,hexcol in selected.items():
     c=rgb(hexcol); dark=tuple(int(x*.37) for x in c); mid=tuple(int(x*.72) for x in c); light=tuple(min(255,int(x*.65+255*.35)) for x in c)
     ss=3; im=Image.new("RGBA",(96*ss,96*ss)); d=ImageDraw.Draw(im)
@@ -65,36 +91,7 @@ for code,hexcol in selected.items():
     ell((10,16,86,84),(28,48,51,255),(*c,200),1)
     for k in range(5):line([(16,31+k*11),(80,31+k*11)],(67,93,91,95),1)
     ell((20,67,77,80),(8,18,22,150))
-    if code in ROLE_MODELS:
-        role_portrait(d,code,ss)
-    elif code in "ISR":
-        for x,y in [(39,64),(53,61)]:box(x,y,11,5,7)
-        box(34,43,22,10,20); ell((40,27,57,45),c,dark,1)
-        if code=="R":
-            box(29,43,9,6,17); line([(27,42),(20,38)],light,3); line([(28,49),(17,49)],light,2)
-        elif code=="S":
-            line([(25,50),(15,56)],light,3); line([(26,60),(19,64)],light,2)
-    elif code in "DCM":
-        for side in (-1,1):
-            wing=[(48,43),(48+side*25,33),(48+side*34,42),(48+side*16,56),(48,55)]
-            poly(wing,c);line(wing+[wing[0]],light,2)
-            if code=="M":
-                ell((48+side*27-5,33,48+side*27+5,43),mid,light,1)
-                ell((48+side*18-4,56,48+side*18+4,64),dark,light,1)
-        box(37,45,19,9,9)
-        poly([(48,40),(56,48),(48,56),(39,48)],light)
-        if code=="C":line([(17,68),(79,68)],(*c,160),1)
-    else:
-        box(22,51,41,12,13)
-        box(28,43,34,11,10)
-        if code=="V":
-            poly([(59,37),(75,45),(75,64),(59,59)],c);line([(59,37),(75,45),(75,64),(59,59),(59,37)],light,2)
-        elif code=="H":
-            box(28,35,23,9,14); line([(29,62),(61,56)],dark,4)
-        elif code=="T":
-            box(36,33,23,8,11);line([(52,39),(75,28)],light,5)
-        else:
-            box(33,38,19,8,8)
+    role_portrait(d,code,ss)
     for x,y in [(17,25),(79,25),(17,75),(79,75)]:ell((x-1.6,y-1.6,x+1.6,y+1.6),c)
     im.resize((192,192),Image.Resampling.LANCZOS).save(OUT/f"{code.lower()}.png",optimize=True)
 print("Created",len(selected),"original dispatch illustrations")

@@ -10,6 +10,9 @@ var difficulty_id := "standard"
 var active_difficulty_id := "standard"
 var difficulty_profile: Dictionary = Difficulty.profile("standard")
 var duel_enabled := false
+# Same ordinary game waves on both independent PvP boards; cinematic
+# directives, heat, autonomous preparation countdown and AI are solo-only.
+var competitive_mode := false
 var rival: Variant = null
 signal voice_mode_requested(enabled: bool)
 signal tower_skill_ready(slot_id: String)
@@ -368,7 +371,7 @@ func reset(id: String, difficulty_override := "") -> void:
 	var next_difficulty := Difficulty.normalize(difficulty_id if difficulty_override.is_empty() else difficulty_override)
 	var next_profile := Difficulty.profile(next_difficulty)
 	rival = null
-	if duel_enabled and ResourceLoader.exists("res://scripts/core/rival.gd"):
+	if duel_enabled and not competitive_mode and ResourceLoader.exists("res://scripts/core/rival.gd"):
 		var script := load("res://scripts/core/rival.gd") as Script
 		rival = script.new()
 		rival.reset(WaveManager.MAP_LIMITS.get(id, FINAL_WAVE))
@@ -461,6 +464,10 @@ func finish(won: bool) -> void:
 		for e: Enemy in units:
 			e.free()
 		units.clear()
+	# A competitive board may finish before the other board. The actual
+	# duel outcome owns presentation/radio, not the intermediate board.
+	if competitive_mode:
+		return
 	if wave.index == wave.limit:
 		enter_phase("victory" if won else "defeat")
 		finale_ended.emit(won)
@@ -474,7 +481,7 @@ func start_wave() -> void:
 	if wave.index == wave.limit:
 		cancel_sale()
 	wave_started.emit(wave.index)
-	if wave.index == wave.limit:
+	if wave.index == wave.limit and not competitive_mode:
 		finale_started.emit()
 	spawn(0)
 
@@ -491,7 +498,7 @@ func spawn(dt: float) -> void:
 	var code := wave.spawn(dt)
 	if code != "":
 		add_enemy(code,next_wave_route())
-		if wave.index == wave.limit:
+		if wave.index == wave.limit and not competitive_mode:
 			spawned += 1
 			match spawned:
 				1: enter_phase("buildup")
@@ -502,16 +509,20 @@ func settle() -> void:
 	for i: int in range(units.size()-1,-1,-1):
 		var e := units[i]
 		if e.hp <= 0:
-			if wave.index < wave.limit:
+			if wave.index < wave.limit or competitive_mode:
 				money += e.reward
 			units.remove_at(i)
 			e.free()
-	if wave.index < wave.limit and wave.active and units.is_empty() and wave.pending.is_empty():
+	if (wave.index < wave.limit or competitive_mode) and wave.active and units.is_empty() and wave.pending.is_empty():
 		wave.active = false
 		money += int(difficulty_profile.wave_bonus)
 		wave.preparation = float(difficulty_profile.preparation)
-		wave_cleared.emit(wave.index)
-		wave_briefing.emit(wave.index + 1)
+		if competitive_mode:
+			if wave.index == wave.limit:
+				finish(true)
+		else:
+			wave_cleared.emit(wave.index)
+			wave_briefing.emit(wave.index + 1)
 
 func tick(dt: float) -> void:
 	if paused:
@@ -565,7 +576,7 @@ func tick(dt: float) -> void:
 				add_enemy(incoming,next_rival_route())
 		spawn(dt)
 		update_detection()
-	elif wave.index > 0:
+	elif wave.index > 0 and not competitive_mode:
 		wave.preparation -= dt
 		if wave.preparation <= 0.000001:
 			start_wave()
@@ -748,6 +759,9 @@ func cancel_sale() -> void:
 	sale_time = 0
 
 func maintenance(action: String, slot_id: String) -> void:
+	if competitive_mode and action in ["demolish","confirm","cancel"]:
+		message = "В дуэли снос отключён для обоих"
+		return
 	slot_id = resolve_slot(map_id,slot_id)
 	if paused or ended or phase == "last_directive" or map_id.is_empty():
 		return

@@ -297,7 +297,7 @@ func contact_shadow(unit: Node2D) -> MeshInstance3D:
 		shadow_material.albedo_texture = lighting.soft_disc
 		shadow_material.albedo_color = Color(0.10,0.13,0.13,0.37)
 		shadow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var size_m := 0.62 if unit is Tower else (0.65 if unit.kind in ["X","Y","Z","Q"] else (0.38 if unit.air else 0.40))
+	var size_m := 0.62 if unit is Tower else Enemy.VISUAL_SCALE*(0.65 if unit.kind in ["X","Y","Z","Q"] else (0.38 if unit.air else 0.40))
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2.ONE*size_m
 	mesh.material = shadow_material
@@ -324,7 +324,7 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		var anchor := Node3D.new()
 		anchor.name = "VisualSlot"
 		stage.add_child(anchor,true)
-		anchor.scale = Vector3.ONE*1.10
+		anchor.scale = Vector3.ONE*1.10*(Enemy.VISUAL_SCALE if unit is Enemy else 1.0)
 		figures[id] = {"slot":anchor, "key":"", "model":null, "head":null,
 			"shadow":contact_shadow(unit), "pose_phase":float(id % 19) * 0.31}
 		unit.tree_exiting.connect(forget.bind(id), CONNECT_ONE_SHOT)

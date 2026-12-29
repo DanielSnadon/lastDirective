@@ -175,12 +175,98 @@ def run_browser(executable):
         browser.close()
 
 
+
+def run_duel_browser(executable):
+    """Touch the actual P2 duel board and compare two independent host states."""
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path=executable,headless=True,args=['--disable-dev-shm-usage','--no-proxy-server'])
+        ctx=browser.new_context(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True)
+        page=ctx.new_page()
+        errors=[]; network=[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        page.on('request',lambda r:network.append(r.url))
+        start=fixture()
+        url,pin=start['url'],start['pin']
+        page.goto(url,wait_until='domcontentloaded')
+        page.locator('#pin').fill(pin);page.locator('#join').tap()
+        page.locator('#game').wait_for(state='visible')
+        check(until(lambda:fixture()['connected']),'Browser pairs to actual phone duel seat')
+        check(page.locator('#map').inner_text().startswith('Дуэль ·'),'Duel-specific title')
+        check(page.locator('#moneyLabel').inner_text()=='Касса P2' and page.locator('#hpLabel').inner_text()=='Ваш штаб P2','Explicit independent P2 economy and HQ')
+        check(page.locator('#opponent').is_visible() and 'P1 · штаб' in page.locator('#opponent').inner_text(),'Public opponent scoreboard')
+        check(page.locator('#board .tile.p1').count()==0,'P1 cursor never overlaid on P2 separate board')
+        fit(page,390,844);fit(page,320,720);fit(page,844,390);fit(page,390,844)
+        p1_cell=start['game_selected']
+        p1_before=fixture()['game_money']
+        p2_before=fixture()['p2_money']
+        host_command('p1_build',slot=p1_cell)
+        check(until(lambda:p1_cell in fixture()['game_towers']),'P1 builds own real tower')
+        check(fixture()['p2_money']==p2_before and p1_cell not in fixture()['p2_towers'],'P1 purchase does not affect P2')
+        from playwright.sync_api import expect
+        expect(page.locator('#money')).to_have_text(str(p2_before))
+        expect(page.locator('#opponent')).to_contain_text('касса '+str(fixture()['game_money']))
+        check('занята' not in page.locator(f'[data-cell="{p1_cell}"]').get_attribute('aria-label'),'P1 tower not shown on P2 own board')
+        # Select same coordinates by the same browser controls used on phones.
+        page.locator('#col').select_option(p1_cell[0]);page.locator('#row').select_option(p1_cell[1]);page.locator('#select').tap()
+        wait_text(page.locator('#cell'),p1_cell.upper())
+        check(until(lambda:fixture()['p2_selected']==p1_cell),'Phone controls P2 independent cursor')
+        page.locator('#action').select_option('build:mg_nest');page.locator('#apply').tap()
+        check(until(lambda:p1_cell in fixture()['p2_towers']),'Same address creates a separate P2 tower')
+        check(fixture()['game_money']<p1_before and fixture()['p2_money']<p2_before and fixture()['game_money']==fixture()['p2_money'],'Each player paid only for their own tower')
+        expect(page.locator('#money')).to_have_text(str(fixture()['p2_money']))
+        check('занята' in page.locator(f'[data-cell="{p1_cell}"]').get_attribute('aria-label'),'P2 board own occupied marker')
+        target=next(c['id'] for c in fixture()['state']['cells'] if c['build'] and c['id']!=p1_cell)
+        road=next(c['id'] for c in fixture()['state']['cells'] if c['reason']=='На дороге' and c['id'].startswith('a'))
+        page.locator(f'[data-cell="{road}"]').tap();wait_text(page.locator('#cell'),road.upper())
+        check(not any(x.startswith('build:') for x in page.locator('#action option').evaluate_all('(xs)=>xs.map(x=>x.value)')),'Road offers only permitted nonconstruction actions')
+        page.locator('#col').select_option(target[0]);page.locator('#row').select_option(target[1]);page.locator('#select').tap()
+        wait_text(page.locator('#cell'),target.upper())
+        page.locator('#action').select_option('build:mg_nest')
+        def stale(route):
+            old=fixture()['state']['plan_epoch']
+            host_command('p1_build',slot=target)
+            assert until(lambda:target in fixture()['game_towers'] and fixture()['state']['plan_epoch']>old)
+            route.continue_()
+        page.route('**/api/order',stale,times=1)
+        page.locator('#apply').tap();wait_text(page.locator('#last'),'План обновлён')
+        check(target not in fixture()['p2_towers'] and target in fixture()['game_towers'],'Stale P2 purchase rejected after separate P1 plan change')
+        page.locator('#action').select_option('build:radar_tower');page.locator('#apply').tap()
+        check(until(lambda:target in fixture()['p2_towers']),'Fresh action succeeds on P2 own board')
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#game').wait_for(state='visible')
+        check(page.locator('#pair').is_hidden() and page.locator('#cell').inner_text()==target.upper(),'Reload preserves paired P2 board/cursor')
+        check(page.locator('#money').inner_text()==str(fixture()['p2_money']),'Reload retains P2 economy')
+        if SCREENSHOTS:
+            page.evaluate('window.scrollTo(0,0)')
+            page.screenshot(path=str(SCREENSHOTS/'phone-duel-390x844.png'))
+        page.locator('#ready').tap()
+        check(until(lambda:fixture()['state']['p2']['ready']),'P2 ready reaches duel host')
+        check(not fixture()['wave_active'] and not fixture()['p2_wave_active'],'P2 alone starts neither board')
+        host_command('p1_ready')
+        check(until(lambda:fixture()['wave_active'] and fixture()['p2_wave_active']),'Both confirm and two actual boards begin wave')
+        ctx.set_offline(True)
+        expect(page.locator('#conn')).to_contain_text('Связь потеряна',timeout=7000)
+        check(page.locator('#apply').is_disabled() and page.locator('#ready').is_disabled(),'Lost connection locks browser controls')
+        check(until(lambda:not fixture()['connected'],timeout=13),'Idle phone drops from host')
+        check(fixture()['p2_paused'] and fixture()['state']['paused'],'Disconnect pauses both live boards')
+        ctx.set_offline(False)
+        expect(page.locator('#conn')).to_contain_text('P2 подключён',timeout=7000)
+        check(until(lambda:fixture()['connected']),'Reconnect same duel')
+        check(page.locator('#apply').is_disabled(),'Reconnected duel remains paused until P1 resumes')
+        page.locator('#leave').tap();page.locator('#pair').wait_for(state='visible')
+        check(until(lambda:not fixture()['connected'] and fixture()['pin']!=pin),'Leave revokes phone token and rotates PIN')
+        check(not errors,'No JavaScript exceptions in duel: '+repr(errors))
+        check(all(u.startswith(url) for u in network),'No external network in duel')
+        print('PHONE_DUEL_BROWSER_PASS',count,flush=True)
+        browser.close()
+
 def main():
     """Optional Linux developer browser QA; no game runtime dependency."""
     global ROOT, path, cmdpath, SCREENSHOTS
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--chromium", help="Optional path to Chromium; otherwise Playwright browser")
+    parser.add_argument("--duel", action="store_true", help="Exercise the independent local PvP phone mode")
     parser.add_argument("--project", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2])
     parser.add_argument("--screenshots", type=pathlib.Path, help="Optional folder for clean paired UI screenshots")
     args = parser.parse_args()
@@ -199,6 +285,7 @@ def main():
         env=os.environ.copy()
         env["LD_PHONE_BROWSER_QA_DIR"]=str(ROOT)
         env["LD_PHONE_PORT"]=str(port)
+        env["LD_PHONE_DUEL_QA"]="1" if args.duel else "0"
         for key in ("XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME"):
             folder=ROOT/key.lower()
             folder.mkdir()
@@ -211,7 +298,7 @@ def main():
                                   env=env,stdout=log,stderr=subprocess.STDOUT)
             try:
                 assert until(lambda:path.exists() or host.poll() is not None,20) and path.exists(),"Godot phone test host did not start"
-                run_browser(args.chromium)
+                (run_duel_browser if args.duel else run_browser)(args.chromium)
             finally:
                 if host.poll() is None:
                     try:

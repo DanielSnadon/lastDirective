@@ -16,6 +16,8 @@ var shake := Vector2.ZERO
 var overlay := Node2D.new()
 var map_draw := Node2D.new() # visual coordinate space only; simulation stays logical
 var diorama := preload("diorama.gd").new()
+const EnemyWavePreview := preload("enemy_wave_preview.gd")
+var enemy_wave_preview := EnemyWavePreview.new()
 var rest_position := Vector2.ZERO
 var pulse_angle := 0.0
 var buttons := {}
@@ -43,6 +45,9 @@ var coop := CoopSession.new()
 const CoopLanController := preload("coop_lan_controller.gd")
 var coop_lan := CoopLanController.new()
 var coop_choice := false
+const LocalDuel := preload("local_duel.gd")
+var local_duel := LocalDuel.new()
+var local_duel_choice := false
 var orders_tab := false
 var rival_map_view := false
 var audio_dialog: AcceptDialog
@@ -105,9 +110,11 @@ func _ready() -> void:
 		button(id,MAPS[id],244+(index%4)*282,230+floori(index/4.0)*49,270,select_map.bind(id))
 		buttons[id].disabled = not SLOTS.has(id)
 		index += 1
-	button("defense","Оборона",230,427,360,set_duel.bind(false))
-	button("duel","Дуэль с ИИ",620,427,360,set_duel.bind(true))
-	button("coop","Кооператив · 2",1010,427,360,set_coop_mode)
+	button("defense","Оборона",230,427,270,set_duel.bind(false))
+	button("duel","Дуэль с ИИ",520,427,270,set_duel.bind(true))
+	button("coop","Кооператив · 2",810,427,270,set_coop_mode)
+	button("local_duel","Дуэль · P1 / P2",1100,427,270,set_local_duel_mode)
+	buttons.local_duel.tooltip_text = "Два настоящих игрока · две независимые карты и кассы · одинаковые волны"
 	buttons.coop.tooltip_text = "Два локальных игрока · одна карта и общий бюджет"
 	buttons.duel.disabled = not has_method("send_unit")
 	button("learn","Обучение",620,483,360,toggle_tutorial)
@@ -202,7 +209,9 @@ func _ready() -> void:
 	battle_ended.connect(record_campaign_result)
 	wave_cleared.connect(practice_wave_cleared)
 	command_executed.connect(practice_action_done)
-	command_executed.connect(func(_cmd: Dictionary) -> void: coop.invalidate_plan(self))
+	command_executed.connect(func(_cmd: Dictionary) -> void:
+		coop.invalidate_plan(self)
+		local_duel.invalidate_plan(1))
 	wave_cleared.connect(func(_index: int) -> void: coop.clear_ready())
 	wave_started.connect(practice_wave_started)
 	attach("Voice","res://scripts/voice/voice.gd")
@@ -258,6 +267,7 @@ func select_map(id: String) -> void:
 	refresh()
 
 func set_duel(value: bool) -> void:
+	local_duel_choice = false
 	coop_choice = false
 	duel = value and has_method("send_unit")
 	save_menu_preferences()
@@ -266,7 +276,17 @@ func set_duel(value: bool) -> void:
 func set_coop_mode() -> void:
 	if not in_menu or menu_page != "quick":
 		return
+	local_duel_choice = false
 	coop_choice = true
+	duel = false
+	save_menu_preferences()
+	refresh()
+
+func set_local_duel_mode() -> void:
+	if not in_menu or menu_page != "quick":
+		return
+	local_duel_choice = true
+	coop_choice = false
 	duel = false
 	save_menu_preferences()
 	refresh()
@@ -297,6 +317,9 @@ func normal_speed() -> void:
 func open_menu() -> void:
 	coop_lan.stop()
 	coop.stop()
+	local_duel.stop()
+	competitive_mode = false
+	resize()
 	close_audio_settings()
 	if is_instance_valid(difficulty_dialog):
 		difficulty_dialog.hide()
@@ -346,7 +369,9 @@ func choose_mode(enabled: bool) -> void:
 		practice_mode = ""
 		return_duel = duel
 		coop.active = menu_page == "quick" and coop_choice
-		if coop.active:
+		local_duel.active = menu_page == "quick" and local_duel_choice
+		competitive_mode = local_duel.active
+		if coop.active or local_duel.active:
 			duel = false
 		if menu_page == "campaign":
 			var id := campaign.selected
@@ -465,13 +490,15 @@ func refresh_campaign_menu() -> void:
 	for key: String in MAPS:
 		buttons[key].visible = quick or training
 		buttons[key].set_pressed_no_signal(key == chosen_map)
-	for key: String in ["defense","duel","coop","learn","voice","silent","coop_lan"]:
+	for key: String in ["defense","duel","coop","local_duel","learn","voice","silent","coop_lan"]:
 		buttons[key].visible = quick
-	buttons.learn.visible = quick and not coop_choice
-	buttons.voice.visible = quick and not coop_choice
-	buttons.coop_lan.visible = quick and coop_choice and coop_lan.available()
-	buttons.silent.text = "Играть вдвоём" if coop_choice and quick else "Играть без голоса"
-	buttons.silent.position.x = 620 if coop_choice and quick and not coop_lan.available() else 815
+	var two_players := coop_choice or local_duel_choice
+	buttons.learn.visible = quick and not two_players
+	buttons.voice.visible = quick and not two_players
+	buttons.coop_lan.visible = quick and two_players and coop_lan.available()
+	buttons.coop_lan.text = "Телефон · P2" if local_duel_choice else "Сеть · LAN / Телефон"
+	buttons.silent.text = "Играть вдвоём" if two_players and quick else "Играть без голоса"
+	buttons.silent.position.x = 620 if two_players and quick and not coop_lan.available() else 815
 	for key: String in ["home","campaign","quick","training"]:
 		var nav: Button = buttons["mnav_"+key]
 		nav.show()
@@ -531,10 +558,12 @@ func draw_menu() -> void:
 			note(230,150,"ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
 			map_presenter.draw_map_selector(self,ui,buttons,MAPS,chosen_map,ROUTES,SLOTS,WaveManager.MAP_LIMITS)
 			note(230,358,"РЕЖИМ ИГРЫ",17,PAPER,1140)
-			note(230,502,"ДВА ИГРОКА · ОБЩАЯ КАРТА И БЮДЖЕТ" if coop_choice else "СПОСОБ УПРАВЛЕНИЯ",17,GOLD,1140)
-			if coop_choice:
-				note(230,530,"P1: мышь / F2 · P2: геймпад (крестовина, A, Y) или J/L, I/K, U, O",18,PAPER,1140)
-			note(230,655,("Локально, LAN (Hamachi) или телефон · волны после готовности обоих" if coop_lan.available() else "Локально, на одном экране · волны после готовности обоих") if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
+			var caption := "ДВА ИГРОКА · ДВЕ КАРТЫ И НЕЗАВИСИМЫЕ КАССЫ" if local_duel_choice else ("ДВА ИГРОКА · ОБЩАЯ КАРТА И БЮДЖЕТ" if coop_choice else "СПОСОБ УПРАВЛЕНИЯ")
+			note(230,502,caption,17,GOLD,1140)
+			if coop_choice or local_duel_choice:
+				note(230,530,"P1: мышь / F2 / голос F3 · P2: телефон или геймпад / J/L, I/K, U, O" if local_duel_choice else "P1: мышь / F2 · P2: геймпад (крестовина, A, Y) или J/L, I/K, U, O",18,PAPER,1140)
+			var footer := "Одинаковые волны · выживайте дольше соперника · оба подтверждают готовность" if local_duel_choice else (("Локально, LAN (Hamachi) или телефон · волны после готовности обоих" if coop_lan.available() else "Локально, на одном экране · волны после готовности обоих") if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.")
+			note(230,655,footer,18,PAPER,1140)
 		"training":
 			ui.draw_mode_chrome(self)
 			note(230,150,"ПОЛИГОН · ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
@@ -639,8 +668,8 @@ func attach(label: String, path: String) -> void:
 	if module.has_signal("text_command_parsed"):
 		module.connect("text_command_parsed", _on_text_command_parsed)
 	if label == "Voice" and module.has_signal("start_wave_requested"):
-		if not module.is_connected("start_wave_requested", start_wave):
-			module.connect("start_wave_requested", start_wave)
+		if not module.is_connected("start_wave_requested", request_wave_start):
+			module.connect("start_wave_requested", request_wave_start)
 	if module.has_signal("rally_called"):
 		module.connect("rally_called", rally)
 	if module.has_signal("last_directive_requested"):
@@ -1086,7 +1115,8 @@ func resize() -> void:
 	scale = Vector2.ONE * minf(space.x/1600,space.y/800)
 	rest_position = (space - Vector2(1600,800)*scale)/2 + Vector2(0,55)*scale
 	position = rest_position
-	diorama.resize_render(scale.x)
+	diorama.resize_render(scale.x * LocalDuel.P1_RECT.size.x/1280.0 if local_duel.active else scale.x)
+	local_duel.resize(scale.x)
 	if "oversampling_override" in get_viewport():
 		get_viewport().set("oversampling_override",maxf(1.0,scale.x))
 	if is_instance_valid(map_draw):
@@ -1119,7 +1149,7 @@ func button(key: String, caption: String, x: int, y: int, width: int, action: Ca
 		if style == "disabled":
 			box.bg_color = INK
 		b.add_theme_stylebox_override(style,box)
-	b.toggle_mode = key in MAPS or key in ["defense","duel","coop","learn"]
+	b.toggle_mode = key in MAPS or key in ["defense","duel","coop","local_duel","learn"]
 	if b.toggle_mode:
 		var active := b.get_theme_stylebox("pressed") as StyleBoxFlat
 		active.bg_color = Color("845420")
@@ -1131,6 +1161,17 @@ func button(key: String, caption: String, x: int, y: int, width: int, action: Ca
 	buttons[key] = b
 
 func toggle_pause() -> void:
+	if local_duel.active:
+		if not local_duel.result.is_empty():
+			return
+		if paused and coop_lan.host_waiting():
+			message = "Дождитесь подключения P2"
+			return
+		cancel_sale()
+		paused = not paused
+		if is_instance_valid(local_duel.p2):
+			local_duel.p2.paused = paused
+		return
 	if not ended:
 		cancel_sale()
 		paused = not paused
@@ -1146,7 +1187,8 @@ func begin_match(id: String) -> void:
 	clear_preview()
 	show_help = false
 	orders_tab = false
-	step = 0 if tutorial and not coop.active else -1
+	step = 0 if tutorial and not coop.active and not local_duel.active else -1
+	competitive_mode = local_duel.active
 	reset(id,"story" if not practice_mode.is_empty() else "")
 	rival_presentation.reset()
 	if get("rival") != null:
@@ -1159,6 +1201,10 @@ func begin_match(id: String) -> void:
 	if coop.active:
 		coop.begin(self)
 		message = "Два игрока · общий бюджет · оба должны быть готовы"
+	if local_duel.active:
+		local_duel.begin(self)
+		message = "Две равные карты · подтвердите готовность"
+		resize()
 	campaign_recorded = false
 	campaign_result = ""
 	campaign_after = ""
@@ -1178,6 +1224,10 @@ func begin_match(id: String) -> void:
 # Battle.tick may call start_wave when preparation expires. In a cooperative
 # match it is a gate, never an implicit player acknowledgement.
 func start_wave() -> void:
+	if local_duel.active:
+		if local_duel.both_ready():
+			_start_local_duel_wave()
+		return
 	if coop.active and not coop.both_ready():
 		if wave and not wave.active and wave.index > 0:
 			wave.preparation = maxf(wave.preparation,1.0)
@@ -1187,7 +1237,27 @@ func start_wave() -> void:
 	if coop.active and wave and wave.index > before:
 		coop.clear_ready()
 
+func _start_local_duel_wave() -> void:
+	if not local_duel.can_ready(self) or not local_duel.both_ready():
+		return
+	super.start_wave()
+	local_duel.p2.start_wave()
+	local_duel.mark_started()
+
+func local_duel_set_network_ready(value: bool, epoch: int) -> bool:
+	if not coop_lan.is_network_host() or not coop_lan.connected or not local_duel.active:
+		return false
+	var accepted := local_duel.set_ready(self,2,value,epoch)
+	refresh()
+	queue_redraw()
+	return accepted
+
 func request_wave_start() -> void:
+	if local_duel.active:
+		local_duel.set_ready(self,1,not local_duel.ready[0])
+		refresh()
+		queue_redraw()
+		return
 	if coop.active:
 		coop_request_ready(1)
 	else:
@@ -1221,14 +1291,20 @@ func maintenance(action: String, slot_id: String) -> void:
 	var tower: Tower = towers.get(slot_id)
 	var integrity := tower.integrity if tower else -1
 	super.maintenance(action,slot_id)
-	if coop.active and (before != money or count != towers.size() or (is_instance_valid(tower) and integrity != tower.integrity)):
-		coop.invalidate_plan(self)
+	if before != money or count != towers.size() or (is_instance_valid(tower) and integrity != tower.integrity):
+		if coop.active:
+			coop.invalidate_plan(self)
+		local_duel.invalidate_plan(1)
 
 func change_mode() -> void:
+	if local_duel.active:
+		message = "В дуэли выбор приоритета отключён для обоих"
+		return
 	var t: Tower = towers.get(selected)
 	if t and not paused and not ended:
 		t.mode = (t.mode + 1) % 3
 		coop.invalidate_plan(self)
+		local_duel.invalidate_plan(1)
 
 func issue(action: String, key: String) -> void:
 	clear_preview()
@@ -1253,6 +1329,11 @@ func _input(event: InputEvent) -> void:
 		coop_lan.reset_phone_pairing()
 		get_viewport().set_input_as_handled()
 		return
+	if local_duel.active and local_duel.handle_input(self,event):
+		get_viewport().set_input_as_handled()
+		refresh()
+		queue_redraw()
+		return
 	if coop.active and not coop_lan.is_network_host() and coop.handle_input(self,event):
 		get_viewport().set_input_as_handled()
 		refresh()
@@ -1269,7 +1350,7 @@ func _input(event: InputEvent) -> void:
 		toggle_rival_map()
 		get_viewport().set_input_as_handled()
 		return
-	if practice_active() and event.keycode == KEY_F3 and event.pressed and not event.echo:
+	if (practice_active() or local_duel.active) and event.keycode == KEY_F3 and event.pressed and not event.echo:
 		toggle_practice_voice()
 		get_viewport().set_input_as_handled()
 		return
@@ -1325,6 +1406,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(dt: float) -> void:
 	if in_menu or (voice_only() and voice_failed() and not ended):
 		return
+	if local_duel.active:
+		if local_duel.result.is_empty():
+			# Both independent battles receive the exact same fixed step before
+			# scoring either, including simultaneous HQ losses.
+			tick(dt)
+			local_duel.tick_after_p1(self,dt)
+		return
 	tick(dt)
 	if pace == 2 and not paused and not ended:
 		# Battle.tick also decrements the confirmation window. Offset the extra tick.
@@ -1350,6 +1438,7 @@ func _process(dt: float) -> void:
 		shake = Vector2.ZERO
 	update_board_visuals()
 	update_rival_presentation(dt)
+	local_duel.update_visuals(self,dt)
 	diorama.effects_enabled = motion_effects_active()
 	diorama.update_figures(towers,units,0.0 if paused or ended or (voice_only() and voice_failed()) else dt*pace,animation_time)
 	if ghost and (ghost_slot != selected or towers.has(selected) or paused or ended or orders_tab or wave.index >= wave.limit):
@@ -1377,10 +1466,10 @@ func practice_active() -> bool:
 # A microphone is optional in either practice mode. Regular voice-only matches
 # keep their dedicated control mode and fallback buttons.
 func voice_only() -> bool:
-	return with_voice and not practice_active()
+	return with_voice and not practice_active() and not local_duel.active
 
 func toggle_practice_voice() -> void:
-	if not practice_active():
+	if not practice_active() and not local_duel.active:
 		return
 	choose_mode(not with_voice or voice_failed())
 
@@ -1399,14 +1488,14 @@ func refresh() -> void:
 	var failed := voice_only() and voice_failed()
 	for key: String in buttons:
 		var b: Button = buttons[key]
-		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel","coop","coop_lan"] or campaign_menu_button(key)
+		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel","coop","local_duel","coop_lan"] or campaign_menu_button(key)
 		var accessible := in_menu or not voice_only() or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill","help"]
 		b.mouse_filter = Control.MOUSE_FILTER_STOP if accessible else Control.MOUSE_FILTER_IGNORE
 		b.focus_mode = Control.FOCUS_ALL if accessible else Control.FOCUS_NONE
 		if menu_key:
 			b.visible = in_menu
 			if b.toggle_mode:
-				b.set_pressed_no_signal(key == chosen_map or (key == "defense" and not duel and not coop_choice) or (key == "duel" and duel and not coop_choice) or (key == "coop" and coop_choice) or (key == "learn" and tutorial))
+				b.set_pressed_no_signal(key == chosen_map or (key == "defense" and not duel and not coop_choice and not local_duel_choice) or (key == "duel" and duel and not coop_choice and not local_duel_choice) or (key == "coop" and coop_choice) or (key == "local_duel" and local_duel_choice) or (key == "learn" and tutorial))
 		elif in_menu:
 			b.hide()
 		else:
@@ -1431,18 +1520,18 @@ func refresh() -> void:
 	buttons.offline.visible = failed
 	buttons.exit.visible = failed
 	buttons.exit.position = Vector2(310,-47)
-	buttons.menu.visible = (paused or ended)
+	buttons.menu.visible = (paused or ended) and (not local_duel.active or paused or not local_duel.result.is_empty())
 	buttons.audio_pause.visible = paused and not ended
 	buttons.support.visible = not voice_only() and accepts_heat() and not paused
 	buttons.speed.text = "×%d" % pace
-	buttons.speed.disabled = wave.index >= wave.limit or ended
+	buttons.speed.disabled = wave.index >= wave.limit or ended or local_duel.active
 	buttons.help.text = "?"
 	buttons.help.tooltip_text = "Закрыть справочник · Esc / F1" if show_help else "Голосовые команды · перетаскиваемый справочник · F1"
 	buttons.skip.visible = (not entry or not entry.visible) and step >= 0 and not with_voice and not paused and not ended
 	var t: Tower = towers.get(selected)
 	var locked := paused or ended or phase == "last_directive"
 	for id: String in ["repair","demolish","upgrade","mode"]:
-		buttons[id].visible = t != null and not orders_tab
+		buttons[id].visible = t != null and not orders_tab and (not local_duel.active or id not in ["demolish","mode"])
 	for id: String in ["power","speed_branch"]:
 		buttons[id].visible = t != null and not orders_tab and t.branch_choices_available()
 		buttons[id].disabled = locked or not t or wave.index == wave.limit or not t.branch_choices_available() or money < t.price()
@@ -1498,6 +1587,10 @@ func refresh() -> void:
 		buttons.start.tooltip_text = "Волна начинается после готовности обоих; нажмите повторно для отмены"
 	else:
 		buttons.start.tooltip_text = ""
+	if local_duel.active:
+		buttons.start.text = "Ожидание P2" if coop_lan.host_waiting() else ("P1 готов ✓" if local_duel.ready[0] else ("Волна %d / %d" % [wave.index,wave.limit] if local_duel.round_open else "P1: готовность"))
+		buttons.start.disabled = not local_duel.can_ready(self)
+		buttons.start.tooltip_text = "Одинаковая волна начинается только после готовности обоих"
 	for key: String in Tower.DATA:
 		buttons[key].visible = not t and not orders_tab
 		buttons[key].disabled = paused or ended or wave.index == wave.limit or t != null or not build_slots(map_id).has(selected) or (practice_active() and money < int(Tower.DATA[key][0]))
@@ -1516,11 +1609,16 @@ func note(x: float,y: float,s: String,size_px := 20,color := INK,width := -1) ->
 func board_slot_at(local_screen_point: Vector2) -> String:
 	if not SLOTS.has(map_id):
 		return ""
+	if local_duel.active:
+		return point_to_cell(local_duel.screen_to_p1(self,local_screen_point))
 	return point_to_cell(screen_to_board(local_screen_point))
 
 func board_view_transform() -> Transform2D:
 	var projected: Transform2D = diorama.board_transform()
 	projected.origin += shake
+	if local_duel.active:
+		var factor := LocalDuel.P1_RECT.size/Vector2(1280,720)
+		projected = Transform2D(Vector2(factor.x,0),Vector2(0,factor.y),LocalDuel.P1_RECT.position)*projected
 	return projected
 
 func board_to_screen(point: Vector2) -> Vector2:
@@ -1540,7 +1638,7 @@ func adopt_render_nodes(_command: Dictionary = {}) -> void:
 
 func update_board_visuals() -> void:
 	map_draw.transform = board_view_transform()
-	map_draw.visible = not in_menu and not rival_map_view
+	map_draw.visible = not in_menu and not rival_map_view and not local_duel.active
 	adopt_render_nodes()
 
 func load_background(id: String) -> void:
@@ -1556,6 +1654,13 @@ func _draw() -> void:
 	if map_id.is_empty():
 		return
 	ui.draw_match_frame(self)
+	if local_duel.active:
+		local_duel.draw(self)
+		ui.draw_side_panel(self)
+		draw_status(towers.get(selected))
+		draw_voice()
+		ui.draw_match_transition(self)
+		return
 	if rival_map_view and opponent_available():
 		draw_rival_map()
 		draw_voice()
@@ -1809,9 +1914,9 @@ func draw_board() -> void:
 			title += "  ·  ПОЛИГОН · запуск по кнопке"
 		elif wave.preparation > 0:
 			title += "  ·  Подготовка %d с" % ceili(wave.preparation)
-		draw_rect(Rect2(10,8,1258,62),Color("102923dc"))
-		note(24,30,title,19,GOLD)
-		note(24,54,wave.briefing(upcoming),16,PAPER)
+		# First introductions are visible immediately, with actual model portraits.
+		# The 82px maximum header ends above the topmost projected board point.
+		enemy_wave_preview.draw(self,wave,Rect2(10,8,1258,82),title,230.0)
 	elif wave.active and not ended and not accepts_heat():
 		for enemy: Enemy in units:
 			if enemy.kind == "X":
@@ -1849,7 +1954,7 @@ func draw_enemy_health() -> void:
 		if fraction >= 1.0 or fraction <= 0.0:
 			continue
 		for lift: int in [0, 9, 18]:
-			var bar := Rect2(board_to_screen(enemy.position) + Vector2(-13,(-62 if enemy.kind in ["X","Y","Z","Q"] else -31)-lift), Vector2(26,5))
+			var bar := Rect2(board_to_screen(enemy.position) + Vector2(-13,(-62 if enemy.kind in ["X","Y","Z","Q"] else -31)-lift)*Enemy.VISUAL_SCALE, Vector2(26,5)*Enemy.VISUAL_SCALE)
 			var blocked := false
 			for other: Rect2 in occupied:
 				if other.intersects(bar):
@@ -1863,6 +1968,8 @@ func draw_enemy_health() -> void:
 			break
 
 func draw_overlay() -> void:
+	if local_duel.active:
+		return
 	if not rival_map_view:
 		draw_enemy_health()
 		draw_traces()
@@ -1964,11 +2071,18 @@ func draw_rival_map() -> void:
 	var opponent: Variant = get("rival")
 	draw_rect(Rect2(0,0,1280,720),Color("182c30"))
 	rival_presentation.draw_map(self,Rect2(0,0,1280,720),true)
-	DossierSkin.draw_panel(self,Rect2(12,9,1256,57),Color("172e37"),"card")
-	note(28,33,"АРЕНА ИИ · "+MAPS.get(map_id,map_id).to_upper(),24,GOLD)
-	note(28,54,"Обе стороны продолжают играть",15,PAPER)
-	note(740,34,"Штаб %d/15   ·   %d кр." % [ceili(opponent.hp),opponent.money],20,PAPER,505)
-	note(745,54,"F4 / Моя карта — вернуться к башням",15,PAPER,490)
+	if not ended and not wave.active and wave.index < wave.limit and not enemy_wave_preview.new_codes(wave,wave.index+1).is_empty():
+		# The alternate camera doesn't hide your next scheduled first introductions.
+		var title := "ВАША ВОЛНА %d / %d · АРЕНА ИИ" % [wave.index+1,wave.limit]
+		enemy_wave_preview.draw(self,wave,Rect2(12,9,1256,82),title,300.0)
+		note(968,34,"Штаб ИИ %d/15 · %d кр." % [ceili(opponent.hp),opponent.money],17,PAPER,280)
+		note(968,55,"F4 / Моя карта — вернуться",14,PAPER,280)
+	else:
+		DossierSkin.draw_panel(self,Rect2(12,9,1256,57),Color("172e37"),"card")
+		note(28,33,"АРЕНА ИИ · "+MAPS.get(map_id,map_id).to_upper(),24,GOLD)
+		note(28,54,"Обе стороны продолжают играть",15,PAPER)
+		note(740,34,"Штаб %d/15   ·   %d кр." % [ceili(opponent.hp),opponent.money],20,PAPER,505)
+		note(745,54,"F4 / Моя карта — вернуться к башням",15,PAPER,490)
 	DossierSkin.draw_panel(self,Rect2(20,651,1238,40),Color("193337"),"tag")
 	note(38,677,"Реальные позиции ИИ и отправленные отряды · "+str(opponent.snapshot().units.size())+" на маршруте",17,PAPER)
 	ui.draw_side_panel(self)
@@ -2012,7 +2126,7 @@ func tactical(action: String, arg: String) -> void:
 				finish_tutorial()
 			show_help = action == "help" and not menu_dialog_open()
 		"speed":
-			if wave.index < wave.limit and not ended:
+			if wave.index < wave.limit and not ended and not local_duel.active:
 				pace = (3-pace) if arg.is_empty() else (2 if arg == "2" else 1)
 		"rival_map":
 			set_rival_view(not rival_map_view if arg == "toggle" or arg.is_empty() else arg == "show")
@@ -2169,7 +2283,7 @@ func draw_status(t: Tower) -> void:
 			note(1300,648,"Во время активной волны",14,PAPER)
 			note(1300,681,message,14,PAPER,280)
 			return
-	note(1300,32,("P1 · " if coop.active else "")+slot_label(selected),23,GOLD)
+	note(1300,32,("P1 · " if coop.active or local_duel.active else "")+slot_label(selected),23,GOLD)
 	var detail := "Свободная клетка" if build_slots(map_id).has(selected) else block_reason(map_id,selected) + " · цель"
 	if ghost:
 		detail = "%d кр. · радиус %d" % [Tower.DATA[ghost_kind][0],Tower.DATA[ghost_kind][3]]

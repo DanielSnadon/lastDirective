@@ -79,9 +79,10 @@ func sync_figure(row: Dictionary, tower: bool, dt: float, effects: bool) -> void
 		var model := model_for(String(row.get("code","I")),tower)
 		var anchor := Node3D.new()
 		anchor.name = "RivalTower" if tower else "RivalUnit"
+		anchor.scale = Vector3.ONE*(1.0 if tower else Enemy.VISUAL_SCALE)
 		anchor.add_child(model)
 		board.stage.add_child(anchor,true)
-		var size_m := 0.62 if tower else 0.40
+		var size_m := 0.62 if tower else 0.40*Enemy.VISUAL_SCALE
 		var shadow := MeshInstance3D.new()
 		var mesh := PlaneMesh.new()
 		mesh.size = Vector2.ONE*size_m
@@ -186,7 +187,7 @@ func draw_map(c: CanvasItem, rect: Rect2, full := false) -> void:
 		var p := point_on(rect,row.position)
 		var health := clampf(float(row.health)/maxi(1,int(row.max_health)),0,1)
 		if full:
-			var bar := Rect2(p+Vector2(-12,-34),Vector2(24,5))
+			var bar := Rect2(p+Vector2(-12,-34)*Enemy.VISUAL_SCALE,Vector2(24,5)*Enemy.VISUAL_SCALE)
 			# Closely spaced live squads must not make their health strips unreadable.
 			var overlaps := false
 			for prior: Rect2 in occupied_bars:
@@ -196,11 +197,11 @@ func draw_map(c: CanvasItem, rect: Rect2, full := false) -> void:
 			if not overlaps:
 				occupied_bars.append(bar)
 				c.draw_rect(bar,Color("10252b"))
-				c.draw_rect(Rect2(bar.position+Vector2(1,1),Vector2(22*health,3)),GOLD if row.flash > 0 else ACCENT)
+				c.draw_rect(Rect2(bar.position+Vector2(1,1),Vector2((bar.size.x-2)*health,bar.size.y-2)),GOLD if row.flash > 0 else ACCENT)
 				if int(row.get("shield",0)) > 0:
-					c.draw_line(bar.position+Vector2(0,-2),bar.position+Vector2(24*float(row.shield)/95.0,-2),Color("8cdce4"),1.5)
+					c.draw_line(bar.position+Vector2(0,-2),bar.position+Vector2(bar.size.x*clampf(float(row.shield)/95.0,0.0,1.0),-2),Color("8cdce4"),1.5)
 		else:
-			c.draw_circle(p,2.8*ratio+1,Color("f5cc8d"))
+			c.draw_circle(p,(2.8*ratio+1)*Enemy.VISUAL_SCALE,Color("f5cc8d"))
 
 func draw_card(c: CanvasItem, ui: RefCounted, b: Button, code: String, index: int, affordable: bool) -> void:
 	var rect := card_rect(index)

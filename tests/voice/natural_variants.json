@@ -1,0 +1,3099 @@
+[
+  {
+    "phrase": "разверни радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "развернуть радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "развернем радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "поставьте радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "постройте радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "разместите радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "разместить радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "разместим радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "установите радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "возведем радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "создадим радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "соберем радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "поставлю радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "установлю радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "разместим башню радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "поставь одну радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "поставь новую радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "подготовь башню радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "разверни башню радар на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "задействовать залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "применяй залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "используем залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "вызовем залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "запроси залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "запросить залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "подай залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "дайте залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "вызовите залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "вызывай залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "активируй поддержку залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "запроси поддержку залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "применим залп на D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "verbs"
+  },
+  {
+    "phrase": "повышение уровня D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "улучшение башни D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "улучшение D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "усиление башни D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "поднимем уровень D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "повышай уровень D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "улучшай D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "повысь до следующего уровня D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "доведи до следующего уровня D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "добавь улучшение D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "сделай на уровень выше D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "усиль уровень D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "повысь уровень ветки D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "подними уровень ветки D6",
+    "expect": [
+      "upgrade:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выделить D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "отметь D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "отметить D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выбери клетку D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выдели клетку D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "покажи клетку D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выбери ячейку D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выбери сектор D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "поставь курсор D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "перенеси курсор D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "перейди D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "перейти D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "сделай активной D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "переключись на клетку D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выбрать позицию D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "отметь позицию D6",
+    "expect": [
+      "select:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "починить башню D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "восстанови позицию D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "восстановить позицию D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "ремонтируй D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "отремонтировать D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "обслужи D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "восстанови прочность D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "проведи ремонт D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "сделай ремонт D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выполни ремонт D6",
+    "expect": [
+      "repair:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "измени приоритет D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "выбери другой приоритет D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "смени режим цели D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "измени режим цели D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "переключить приоритет D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "другой приоритет D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "переключи выбор цели D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "поменяй цель D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "поменяй приоритет D6",
+    "expect": [
+      "target:d6"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "задействуй навык D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "запусти навык D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "запусти умение D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "запусти способность D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "используй спецрежим D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "навык башни D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "включи особый навык D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "задействуй способность D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "задействуй умение D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "применение навыка D6",
+    "expect": [
+      "skill:d6:"
+    ],
+    "category": "tower_actions"
+  },
+  {
+    "phrase": "поставь пулеметный пост на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пулеметную установку на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пулеметная установка на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь легкий пулемет на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пулеметный модуль на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пулеметную вышку на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь скорострельную башню на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь скорострельная башня на D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометное орудие на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометную точку на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометная башня на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометную платформу на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометный пост на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометный модуль на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь минометную турель на D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противовоздушную башню на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противовоздушную установку на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь зенитный модуль на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь зенитную платформу на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь зенитный пост на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противовоздушная оборона на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противовоздушную оборону на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пво башню на D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь тяжелую пушку на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пушечный модуль на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь бронебойную башню на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противотанковую турель на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь пушечная установка на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противотанковая установка на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь противотанковую установку на D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь радарную вышку на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь радарная вышка на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь радиолокационный пост на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь радарный модуль на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь станцию радара на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь радарный пост на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь станцию обнаружения на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь радиолокационную станцию на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь катушку тесла на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь башню молний на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь башня молний на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь электрическую башню на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь электрическую турель на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь электрический модуль на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь электрическая башня на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь башню теслы на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь катушка тесла на D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь снайперский пост на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь снайперскую турель на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь снайперский модуль на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь башню меткого стрелка на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь снайперская башня на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь снайперную башню на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "поставь снайперскую установку на D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "воздушная поддержка D6",
+    "expect": [
+      "ability:d6:airstrike"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "воздушную поддержку D6",
+    "expect": [
+      "ability:d6:airstrike"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "воздушный удар D6",
+    "expect": [
+      "ability:d6:airstrike"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "авиационная поддержка D6",
+    "expect": [
+      "ability:d6:airstrike"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "авиационную поддержку D6",
+    "expect": [
+      "ability:d6:airstrike"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "удар с воздуха D6",
+    "expect": [
+      "ability:d6:airstrike"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "артиллерийский залп D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "артиллерийскую поддержку D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "артиллерийская поддержка D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "поддержка артиллерии D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "поддержку артиллерии D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "артиллерийский обстрел D6",
+    "expect": [
+      "ability:d6:artillery"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "электромагнитный импульс D6",
+    "expect": [
+      "ability:d6:emp_flare"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "эм импульс D6",
+    "expect": [
+      "ability:d6:emp_flare"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "электромагнитную поддержку D6",
+    "expect": [
+      "ability:d6:emp_flare"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "эмп D6",
+    "expect": [
+      "ability:d6:emp_flare"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "ускорить время",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "ускорение игры",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "включи быстрый режим",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "прибавь скорость",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "увеличь скорость",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "поставь двойную скорость",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "быстрый режим",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "удвой скорость",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "двойной темп",
+    "expect": [
+      "speed:2"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "сбавь скорость",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "уменьши скорость",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "снизь скорость",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "верни нормальный темп",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "включи обычную скорость",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "верни обычный темп",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "медленный режим",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "одинарный темп",
+    "expect": [
+      "speed:1"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "заморозь игру",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "пауза игры",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "останови симуляцию",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "прерви игру",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "сделай паузу",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "приостановить игру",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "останови бой",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "включи паузу",
+    "expect": [
+      "pause:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "продолжим игру",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "продолжи бой",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "возобнови бой",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "отключи паузу",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "снять игру с паузы",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "вернуть игру",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "запусти время",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "разморозь игру",
+    "expect": [
+      "resume:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой руководство",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи руководство",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой подсказки",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи подсказки",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи голосовые команды",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "справочник команд",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "список голосовых команд",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой справочник",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи управление",
+    "expect": [
+      "help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "закрой руководство",
+    "expect": [
+      "close_help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "закрой подсказки",
+    "expect": [
+      "close_help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "убрать справку",
+    "expect": [
+      "close_help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "сверни руководство",
+    "expect": [
+      "close_help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "закрой справочник",
+    "expect": [
+      "close_help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "закрыть подсказки",
+    "expect": [
+      "close_help:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "переключись на противника",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перейди на карту противника",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи поле противника",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи чужую карту",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой поле соперника",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перейти на карту соперника",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи арену противника",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой карту оппонента",
+    "expect": [
+      "rival_map:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "верни поле игрока",
+    "expect": [
+      "rival_map:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перейди на свою карту",
+    "expect": [
+      "rival_map:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи мое поле",
+    "expect": [
+      "rival_map:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи собственную карту",
+    "expect": [
+      "rival_map:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "верни собственную карту",
+    "expect": [
+      "rival_map:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "назад на свою карту",
+    "expect": [
+      "rival_map:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "сменить сторону карты",
+    "expect": [
+      "rival_map:toggle"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "переключись между картами",
+    "expect": [
+      "rival_map:toggle"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой отправку отрядов",
+    "expect": [
+      "orders_tab:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "меню отрядов",
+    "expect": [
+      "orders_tab:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи панель отрядов",
+    "expect": [
+      "orders_tab:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой панель отправки",
+    "expect": [
+      "orders_tab:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перейди к отрядам",
+    "expect": [
+      "orders_tab:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи список отправки",
+    "expect": [
+      "orders_tab:show"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "закрой панель отрядов",
+    "expect": [
+      "orders_tab:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "скрой панель отрядов",
+    "expect": [
+      "orders_tab:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой панель башен",
+    "expect": [
+      "orders_tab:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "покажи строительство",
+    "expect": [
+      "orders_tab:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "верни панель башен",
+    "expect": [
+      "orders_tab:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перейди к стройке",
+    "expect": [
+      "orders_tab:hide"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "переключи панель отрядов",
+    "expect": [
+      "orders_tab:toggle"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перезапустить матч",
+    "expect": [
+      "restart:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "начни матч заново",
+    "expect": [
+      "restart:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "повтори бой",
+    "expect": [
+      "restart:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перезапусти этот бой",
+    "expect": [
+      "restart:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "перезапуск игры",
+    "expect": [
+      "restart:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "начать матч с начала",
+    "expect": [
+      "restart:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "открой главное меню",
+    "expect": [
+      "menu:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "уйди в меню",
+    "expect": [
+      "menu:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "возврат в меню",
+    "expect": [
+      "menu:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "закончить матч",
+    "expect": [
+      "menu:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "в главное меню",
+    "expect": [
+      "menu:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "вернуться на главный экран",
+    "expect": [
+      "menu:"
+    ],
+    "category": "interface"
+  },
+  {
+    "phrase": "начать новую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "запусти новую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "начни новую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "стартуй следующую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "пора следующую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "начнем новый раунд",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "начать следующий раунд",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "старт следующей волны",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "включи следующую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "перейди к следующей волне",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "пускай новый раунд",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "запускай раунд",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "запускаем следующий раунд",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "начать сражение",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "начинаем бой",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "включи волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "готов к волне",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "готов к следующей волне",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "я готов к волне",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "волну запускай",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "следующую волну запусти",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "раунд начинай",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "запускай новую волну",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "новую волну начинай",
+    "expect": [
+      "wave"
+    ],
+    "category": "wave"
+  },
+  {
+    "phrase": "отправь отряд дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "пошли отряд дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "вышли дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "высылай дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "направь дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "направить дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "выпускай дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправьте дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь сопернику дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "пошли сопернику дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "направь сопернику дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь к сопернику дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "пошли к сопернику дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "выпусти отряд дрон",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь пехотный отряд",
+    "expect": [
+      "send:I"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь пехотную группу",
+    "expect": [
+      "send:I"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь пехотную единицу",
+    "expect": [
+      "send:I"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь бронетранспорт",
+    "expect": [
+      "send:B"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь бронетранспортера",
+    "expect": [
+      "send:B"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь броневика",
+    "expect": [
+      "send:B"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд бтр",
+    "expect": [
+      "send:B"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь беспилотник",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь беспилотника",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд дронов",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь дронов",
+    "expect": [
+      "send:D"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь танковый отряд",
+    "expect": [
+      "send:T"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь танки",
+    "expect": [
+      "send:T"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд танков",
+    "expect": [
+      "send:T"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь разведчика",
+    "expect": [
+      "send:S"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь разведчиков",
+    "expect": [
+      "send:S"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд разведчиков",
+    "expect": [
+      "send:S"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь быстрый отряд",
+    "expect": [
+      "send:S"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь тяжелую единицу",
+    "expect": [
+      "send:H"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь тяжелую группу",
+    "expect": [
+      "send:H"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд тяжелых",
+    "expect": [
+      "send:H"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь призрак",
+    "expect": [
+      "send:C"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь призрака",
+    "expect": [
+      "send:C"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь призраков",
+    "expect": [
+      "send:C"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд тени",
+    "expect": [
+      "send:C"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд искр",
+    "expect": [
+      "send:R"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд щитов",
+    "expect": [
+      "send:V"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь щитовой отряд",
+    "expect": [
+      "send:V"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "отправь отряд мотыльков",
+    "expect": [
+      "send:M"
+    ],
+    "category": "duel"
+  },
+  {
+    "phrase": "назначь ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "назначить ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "выбираем ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "берем ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "возьми направление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "выбери направление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "выбирай направление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "выбираю направление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "выбери ответвление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "выбирай специализацию Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "развивай ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "перейди на ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "перейти на ветку Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "пойди по ветке Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "путь развития Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "направление развития Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "направление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "ответвление Призма на D6",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "branches"
+  },
+  {
+    "phrase": "задействуй навык Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "задействуй способность Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "прожми навык Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "прожми умение Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "запусти умение Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "используй умение Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "включи умение Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "задействуй умение Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "активировать навык Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "применить навык Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "запустить навык Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "запусти Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "задействуй Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "прожми Шквал D6",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "skills"
+  },
+  {
+    "phrase": "улучши выделенную башню",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "усиль выделенную башню",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "подними уровень выбранной башни",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "повысь уровень выбранной башни",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "улучшение выбранной башни",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "прокачай текущую башню",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "улучши выделенную",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "повышение уровня выбранной башни",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "подними уровень этой башни",
+    "expect": [
+      "upgrade_selected:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп сюда",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп здесь",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на выбранную клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на выделенную клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на текущую клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на эту клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп в выбранную клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп в выделенную клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выбранная клетка",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выделенная клетка",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп текущая клетка",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выбранную клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выделенную клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп текущую клетку",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп этой клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выбранной клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выделенной клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на выбранной клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на выделенной клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на текущей клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп на этой клетке",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп выбранной позиции",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "залп текущей позиции",
+    "expect": [
+      "support_selected:artillery:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "на клетку Дима шесть поставьте противовоздушную установку",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "на D6 установите радарную вышку",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "B2 башня молний",
+    "expect": [
+      "build:b2:tesla"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "разместим башню снайперскую турель B2",
+    "expect": [
+      "build:b2:sniper"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "на D6 возьми направление Призма",
+    "expect": [
+      "branch_named:призма:d6"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "на D6 выбери ветку молния потом улучши ее",
+    "expect": [
+      "branch_named:молния:d6",
+      "upgrade:d6:"
+    ],
+    "category": "chain"
+  },
+  {
+    "phrase": "разверни радар B2, потом поднимем уровень его",
+    "expect": [
+      "build:b2:radar_tower",
+      "upgrade:b2:"
+    ],
+    "category": "chain"
+  },
+  {
+    "phrase": "на D6 запусти навык Разряд",
+    "expect": [
+      "skill_named:разряд:d6"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "на D6 Шквал",
+    "expect": [
+      "skill_named:шквал:d6"
+    ],
+    "category": "word_order"
+  },
+  {
+    "phrase": "разряд на выбранной клетке",
+    "expect": [
+      "skill_named:разряд:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "включи воздушную поддержку сюда",
+    "expect": [
+      "support_selected:airstrike:@selected"
+    ],
+    "category": "selected"
+  },
+  {
+    "phrase": "ЭМП на клетку Дима шесть",
+    "expect": [
+      "ability:d6:emp_flare"
+    ],
+    "category": "support_names"
+  },
+  {
+    "phrase": "покажи руководство, затем закрой подсказки",
+    "expect": [
+      "help:",
+      "close_help:"
+    ],
+    "category": "chain"
+  },
+  {
+    "phrase": "продай башню в клетке D6",
+    "expect": [
+      "demolish:d6"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "продай D6",
+    "expect": [
+      "demolish:d6"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "удали башню на D6",
+    "expect": [
+      "demolish:d6"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "разбери башню на D6",
+    "expect": [
+      "demolish:d6"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "подтверждаю продажу",
+    "expect": [
+      "confirm:"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "подтверждаю демонтаж",
+    "expect": [
+      "confirm:"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "отмени продажу",
+    "expect": [
+      "cancel:"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "отмени снос",
+    "expect": [
+      "cancel:"
+    ],
+    "category": "maintenance"
+  },
+  {
+    "phrase": "мне требуется радарная вышка на D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "conversation"
+  },
+  {
+    "phrase": "разверни пожалуйста пулеметную установку B2",
+    "expect": [
+      "build:b2:mg_nest"
+    ],
+    "category": "conversation"
+  },
+  {
+    "phrase": "команду я слышал: разверни радар B2",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "не разверни радар B2",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "неразвернирадарB2",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "разверни радар на Q9",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "размести что-нибудь на D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "поставь радар B2 и электрическую турель",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "поставь радар B2 и продай башню D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "включи неизвестную способность на D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "залп неизвестная клетка",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "шквал на выбранной клетке или D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "не выбирай направление Призма D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "разверни радар B2 или A1",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "проведи ремонт неизвестной позиции",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "ультра башня D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "продай башню в клетке D6 и подтверждаю продажу",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "подтверждаю продажу позже",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "отправь к сопернику дрон и танк",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "покажи поле соперника или свое",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "если можешь разверни радар D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "разверни радар D6 работает отлично",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "он сказал поставьте радар на D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "выбери ответвление неизвестный D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "включи навык чужого имени на D6",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "артиллерийский залп на D6 или B2",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "на D6 шквал а еще неизвестная башня",
+    "expect": [],
+    "category": "reject"
+  },
+  {
+    "phrase": "пулеметная вышка D6",
+    "expect": [
+      "build:d6:mg_nest"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "минометная платформа D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "минометная турель D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "минометная точка D6",
+    "expect": [
+      "build:d6:mortar"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "зенитная платформа D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "противовоздушная башня D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "противовоздушная установка D6",
+    "expect": [
+      "build:d6:aa_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "тяжелая пушка D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "противотанковая турель D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "бронебойная башня D6",
+    "expect": [
+      "build:d6:at_gun"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "станция обнаружения D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "радиолокационная станция D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "станция радара D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "радарная установка D6",
+    "expect": [
+      "build:d6:radar_tower"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "электрическая турель D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "башня теслы D6",
+    "expect": [
+      "build:d6:tesla"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "снайперская турель D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "снайперская установка D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "башня меткого стрелка D6",
+    "expect": [
+      "build:d6:sniper"
+    ],
+    "category": "tower_names"
+  },
+  {
+    "phrase": "выбери ветку Купол потом улучши ее",
+    "expect": [
+      "branch_named:купол:@selected",
+      "upgrade_selected:@selected"
+    ],
+    "category": "chain"
+  }
+]

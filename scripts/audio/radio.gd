@@ -6,7 +6,13 @@ signal speech_changed(info: Dictionary)
 const Transcripts := preload("res://scripts/audio/radio_transcripts.gd")
 var _speech_info: Dictionary = {}
 const SETTINGS_PATH := "user://audio_settings.cfg"
-const DEFAULT_LEVELS := {"master":100.0,"music":100.0,"voice":100.0,"sfx":100.0,"mute":false}
+const DEFAULT_LEVELS := {"master":100.0,"music":100.0,"voice":100.0,"sfx":100.0,"mute":false,"soundtrack":"horizon"}
+const SOUNDTRACKS := {
+	"horizon":{"label":"Смена караула · оригинал","description":"Строгий оркестровый марш, 116 BPM.","directory":"res://audio/score/"},
+	"iron":{"label":"Стальной горизонт","description":"Ритмичный гибридный саундтрек с медью и струнными, 128 BPM.","directory":"res://audio/score/iron/"},
+	"north":{"label":"Северный дозор","description":"Суровая кинематографическая инструментальная тема, 104 BPM.","directory":"res://audio/score/north/"}
+}
+const BOSS_CODES := ["X","Y","Z","Q"]
 const LEVEL_BUSES := {"master":"Master","music":"Music","voice":"Voice","sfx":"SFX"}
 var _audio_settings: Dictionary = DEFAULT_LEVELS.duplicate()
 var _briefing_caption := ""
@@ -43,6 +49,8 @@ var _effects := AudioStreamPlayer.new()
 var _hq := AudioStreamPlayer.new()
 var _battle := AudioStreamPlayer.new()
 var _menu_mode := false
+var _soundtrack_id := "horizon"
+var _audition := AudioStreamPlayer.new()
 var _hq_match_source: AudioStreamOggVorbis
 var _menu_source: AudioStreamOggVorbis
 var _fade: Tween
@@ -117,11 +125,65 @@ func _ready() -> void:
 	_hq_match_source = _hq.stream as AudioStreamOggVorbis
 	_menu_source = _loop_source(preload("res://audio/score/menu.ogg"))
 	_prepare_layer(_battle, preload("res://audio/score/battle.ogg"))
+	_audition.bus = &"Music"
+	_audition.process_mode = Node.PROCESS_MODE_ALWAYS
+	_audition.finished.connect(stop_music_preview)
+	add_child(_audition)
 	_load_audio_settings()
 
 
 func get_audio_settings() -> Dictionary:
 	return _audio_settings.duplicate()
+
+
+func get_soundtrack_options() -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	for id: String in SOUNDTRACKS:
+		var available := _soundtrack_exists(id)
+		options.append({"id":id,"label":SOUNDTRACKS[id].label,"description":SOUNDTRACKS[id].description,
+			"available":available,"selected":id == _soundtrack_id})
+	return options
+
+
+func _soundtrack_exists(id: String) -> bool:
+	if not SOUNDTRACKS.has(id):
+		return false
+	for kind: String in ["menu","hq","battle"]:
+		if not ResourceLoader.exists(SOUNDTRACKS[id].directory+kind+".ogg","AudioStreamOggVorbis"):
+			return false
+	return true
+
+
+func _install_score(id: String) -> bool:
+	if id == _soundtrack_id:
+		return true
+	if not _soundtrack_exists(id):
+		return false
+	var directory: String = SOUNDTRACKS[id].directory
+	# Load all three together before replacing active music. No partly installed pack.
+	var menu: AudioStreamOggVorbis = load(directory+"menu.ogg") as AudioStreamOggVorbis
+	var hq: AudioStreamOggVorbis = load(directory+"hq.ogg") as AudioStreamOggVorbis
+	var battle: AudioStreamOggVorbis = load(directory+"battle.ogg") as AudioStreamOggVorbis
+	if not menu or not hq or not battle or absf(hq.get_length()-battle.get_length()) > .001:
+		return false
+	stop_music_preview()
+	var restart_hq := _hq.playing
+	var restart_battle := _battle.playing
+	_hq.stop()
+	_battle.stop()
+	_menu_source = _loop_source(menu)
+	_hq_match_source = _loop_source(hq)
+	_hq.stream = _menu_source if _menu_mode else _hq_match_source
+	_battle.stream = _loop_source(battle)
+	_soundtrack_id = id
+	# Preserve mixer blend, duck, phase and finale; only the selected score
+	# starts from its beginning, with both field layers synchronized.
+	if restart_hq:
+		_hq.play()
+	if restart_battle:
+		_battle.play()
+	_mix_score()
+	return true
 
 
 func _load_audio_settings() -> void:
@@ -132,6 +194,9 @@ func _load_audio_settings() -> void:
 			var value: Variant = cfg.get_value("mix", key, DEFAULT_LEVELS[key])
 			if key == "mute":
 				if value is bool:
+					_audio_settings[key] = value
+			elif key == "soundtrack":
+				if value is String and _install_score(value):
 					_audio_settings[key] = value
 			elif (value is float or value is int) and is_finite(float(value)):
 				_audio_settings[key] = clampf(float(value), 0.0, 100.0)
@@ -145,6 +210,10 @@ func set_audio_setting(key: String, value: Variant) -> bool:
 		if not value is bool:
 			return false
 		_audio_settings[key] = value
+	elif key == "soundtrack":
+		if not value is String or not _install_score(value):
+			return false
+		_audio_settings[key] = value
 	else:
 		if (not value is float and not value is int) or not is_finite(float(value)):
 			return false
@@ -155,7 +224,7 @@ func set_audio_setting(key: String, value: Variant) -> bool:
 		cfg.set_value("mix", name, _audio_settings[name])
 	var result := cfg.save(SETTINGS_PATH)
 	if result != OK:
-		push_warning("Не удалось сохранить громкость: %s" % error_string(result))
+		push_warning("Не удалось сохранить настройки звука: %s" % error_string(result))
 	return result == OK
 
 
@@ -168,6 +237,8 @@ func _apply_audio_settings() -> void:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.0001,percent / 100.0)))
 		AudioServer.set_bus_mute(bus, percent <= 0.0 or (key == "master" and _audio_settings.mute))
 	if is_node_ready():
+		if _audio_settings.music <= 0.0 or _audio_settings.master <= 0.0 or _audio_settings.mute:
+			stop_music_preview()
 		if not _can_speak():
 			# Turning speech off must not leave a half-finished phrase to resume later.
 			_drop_voice()
@@ -205,8 +276,32 @@ func preview_audio(kind: String) -> void:
 		"sfx":
 			_effect(preload("res://audio/dispatch/preview.ogg"))
 		"music":
-			if _ended and not _hq.playing:
-				_hq.play()
+			preview_music("menu")
+
+
+func preview_music(kind: String = "menu") -> bool:
+	if kind not in ["menu","hq","battle"] or _audio_settings.music <= 0.0 or _audio_settings.master <= 0.0 or _audio_settings.mute:
+		return false
+	# A menu theme can simply restart its normal playback. Other selections
+	# use a separate audition player, not an extra gameplay layer.
+	if _menu_mode and kind == "menu":
+		stop_music_preview()
+		_hq.play(0.0)
+		return true
+	var source: AudioStreamOggVorbis = _menu_source if kind == "menu" else (_hq_match_source if kind == "hq" else _battle.stream as AudioStreamOggVorbis)
+	stop_music_preview()
+	var clip := source.duplicate() as AudioStreamOggVorbis
+	clip.loop = false
+	_audition.stream = clip
+	_audition.play(0.0)
+	_mix_score()
+	return _audition.playing
+
+
+func stop_music_preview() -> void:
+	if _audition.playing:
+		_audition.stop()
+	_mix_score()
 
 
 func get_briefing_caption() -> String:
@@ -263,8 +358,14 @@ func _mix_score() -> void:
 	if not is_node_ready():
 		return
 	var gain := 0.0 if music_db <= -60.0 else db_to_linear(music_db + _attenuation + _boost)
-	_hq.volume_db = linear_to_db(maxf(0.00001, gain * cos(_blend * PI / 2.0)))
-	_battle.volume_db = linear_to_db(maxf(0.00001, gain * sin(_blend * PI / 2.0)))
+	var field_gain := 0.0 if _audition.playing else gain
+	_hq.volume_db = linear_to_db(maxf(0.00001, field_gain * cos(_blend * PI / 2.0)))
+	_battle.volume_db = linear_to_db(maxf(0.00001, field_gain * sin(_blend * PI / 2.0)))
+	var audition_gain := 0.0 if music_db <= -60.0 else db_to_linear(music_db+_attenuation)
+	_audition.volume_db = linear_to_db(maxf(0.00001,audition_gain))
+	var alarm_bus := AudioServer.get_bus_index(&"FinaleAlarm")
+	if alarm_bus >= 0:
+		AudioServer.set_bus_mute(alarm_bus,_audition.playing)
 
 
 func _crossfade(target: float, boost: float = 0.0) -> void:
@@ -284,6 +385,7 @@ func _set_mix(t: float, start: float, target: float, initial_db: float, end_db: 
 
 func _on_menu_opened() -> void:
 	if _ended and _menu_mode and _hq.playing:
+		stop_music_preview()
 		# Don't restart the score while navigating the menu, but do cancel
 		# an unfinished preview when the menu is explicitly reopened.
 		if _voice.playing:
@@ -368,11 +470,24 @@ func _on_wave_briefing(index: int) -> void:
 	_crossfade(0.0)
 	_briefing_index = index
 	_briefing_queue.clear()
+	# Every fresh match (including practice, duel and cooperative play) gets
+	# one real opening from the commander. This is independent of whether the
+	# wave provider already has a composition, and never needs a second intro.
+	if index == 1:
+		var intro := "res://audio/announcer/map_%s.ogg" % _map_id
+		if not ResourceLoader.exists(intro):
+			intro = _context_path("progress_4")
+		if not intro.is_empty():
+			_briefing_queue.append(intro)
 	var controller := get_parent()
 	var wave: Variant = controller.get("wave") if controller and "wave" in controller else null
 	if wave and wave.has_method("preview_codes"):
 		var preview: Dictionary = wave.preview_codes(index)
 		if preview.is_empty():
+			if index == 1 and _can_speak() and not _voice.playing:
+				_play_briefing()
+			else:
+				_briefing_queue.clear()
 			return
 		if wave.has_method("briefing"):
 			_set_caption(wave.briefing(index))
@@ -381,15 +496,22 @@ func _on_wave_briefing(index: int) -> void:
 		var slug := ""
 		for code: Variant in codes:
 			slug += str(code).to_lower()
-		if index == 1:
-			var intro := "res://audio/announcer/map_%s.ogg" % _map_id
-			if ResourceLoader.exists(intro):
-				_briefing_queue.append(intro)
+		var boss := false
+		var unknown_boss := false
+		for code: String in BOSS_CODES:
+			if preview.has(code):
+				boss = true
+				unknown_boss = unknown_boss or not ResourceLoader.exists("res://audio/announcer/enemy_%s.ogg" % code.to_lower())
 		var formation := "res://audio/announcer/formation_%s.ogg" % slug
 		if ResourceLoader.exists(formation):
 			_briefing_queue.append(formation)
+		elif unknown_boss:
+			# The exact new boss name and composition are always shown by the
+			# wave's real visual briefing. Don't substitute a different boss's
+			# voice clip or fabricate transcript for a recording we don't have.
+			_append_context("boss")
 		else:
-			# Mods/new content can announce any registered type without generating a combination.
+			# Existing recorded types can still announce new combinations.
 			_briefing_queue.append("res://audio/announcer/incoming.ogg")
 			if codes.has("X"):
 				codes.erase("X")
@@ -398,9 +520,10 @@ func _on_wave_briefing(index: int) -> void:
 				var path := "res://audio/announcer/enemy_%s.ogg" % str(code).to_lower()
 				if ResourceLoader.exists(path):
 					_briefing_queue.append(path)
-		if preview.has("X"):
+		if boss:
 			_effect(preload("res://audio/dispatch/boss.ogg"))
-			_append_context("boss")
+			if not unknown_boss or ResourceLoader.exists(formation):
+				_append_context("boss")
 		elif index == 1:
 			if controller and "practice_mode" in controller and not str(controller.get("practice_mode")).is_empty():
 				_append_context("training_intro")
@@ -419,11 +542,9 @@ func _on_wave_briefing(index: int) -> void:
 	# Legacy maps and isolated Radio tests retain the fallback cues.
 	if _priority != Priority.IDLE or index > 12:
 		return
-	if index == 1:
-		var path := "res://audio/announcer/map_%s.ogg" % _map_id
-		if ResourceLoader.exists(path):
-			_speak(path, Priority.BRIEFING, true)
-			return
+	if index == 1 and not _briefing_queue.is_empty():
+		_play_briefing()
+		return
 	_dispatch("brief_" + ("river" if index == 1 else str(mini(index,8))), Priority.BRIEFING)
 
 
@@ -437,6 +558,7 @@ func _play_briefing() -> void:
 
 
 func _on_wave_started(_index: int) -> void:
+	stop_music_preview()
 	_crossfade(1.0)
 	_briefing_queue.clear()
 	_set_caption("")
@@ -641,6 +763,7 @@ func _on_battle_ended() -> void:
 
 
 func _stop_all() -> void:
+	stop_music_preview()
 	if _fade:
 		_fade.kill()
 	_hq.stop()

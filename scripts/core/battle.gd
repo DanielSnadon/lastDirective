@@ -769,7 +769,7 @@ func send_unit(code: String) -> bool:
 	if not duel_enabled or rival == null or paused or ended or not wave.active or wave.index >= wave.limit:
 		message = "Отправка недоступна"
 		return false
-	if code not in ["I","B","D","T"] or not rival.COST.has(code):
+	if not Enemy.DATA.has(code) or not rival.COST.has(code):
 		return false
 	var cost: int = rival.COST[code]
 	if money < cost:
@@ -777,5 +777,5 @@ func send_unit(code: String) -> bool:
 		return false
 	money -= cost
 	rival.receive(code)
-	message = "Отряд отправлен · " + code
+	message = "Отряд отправлен · " + String(rival.NAMES.get(code,code))
 	return true

@@ -60,6 +60,9 @@ SUITES = (
     Suite("multiroute_grid", "tests/qa/multiroute_grid.gd", r"Multiroute \+ grid:.*failures:\s*0"),
     Suite("grid_view", "tests/qa/grid_view.gd", r"Grid view checks:.*failures:\s*0", False),
     Suite("voice_coordinates", "tests/voice/coordinates.gd", r"Coordinate.*(?:failures?:\s*0|0 failures)"),
+    Suite("duel_view", "tests/qa/duel_view.gd", r"Duel view:.*failures:\s*0", False),
+    Suite("local_coop", "tests/qa/local_coop.gd", r"Local co-op:.*failures:\s*0"),
+    Suite("soundtrack_choices", "tests/qa/soundtrack_choices.gd", r"Soundtrack and all-mode intro:.*failures:\s*0"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

@@ -84,6 +84,11 @@ func _blocked() -> bool:
 	for child: Node in controller.get_children():
 		if child is Window and child.visible:
 			return true
+	# Match opening speech is already active. Don't delay the actual portrait
+	# behind a decorative menu fade; modal windows still take precedence.
+	var path := str(_speech.get("path",""))
+	if path.contains("/announcer/map_") or path.ends_with("context_progress_4.ogg"):
+		return false
 	var ui: Variant = controller.get("ui")
 	return ui != null and "transition" in ui and not _reduced() and float(ui.transition) < 0.42
 

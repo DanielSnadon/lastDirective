@@ -27,14 +27,20 @@ var radio_presentation := RadioPresentation.new()
 const MapPresenter := preload("map_presenter.gd")
 const DossierSkin := preload("dossier_skin.gd")
 var map_presenter := MapPresenter.new()
+const RivalModel := preload("rival.gd")
+const RivalPresentation := preload("rival_presentation.gd")
+var rival_presentation := RivalPresentation.new()
 
 const MAPS := {"river":"Переправа","port":"Порт","canyon":"Каньон","tundra":"Тундра","marsh":"Болота",
 	"forest":"Чаща","station":"Станция","quarry":"Карьер","islands":"Острова","ridge":"Хребет"}
-const TROOPS := {"I":"Пехота","B":"БТР","D":"Дрон","T":"Танк"}
+const TROOPS := RivalModel.NAMES
 const SETTINGS := "user://ui.cfg"
 var preferences := ConfigFile.new()
 var chosen_map := "river"
 var duel := false
+const CoopSession := preload("coop_session.gd")
+var coop := CoopSession.new()
+var coop_choice := false
 var orders_tab := false
 var rival_map_view := false
 var audio_dialog: AcceptDialog
@@ -70,6 +76,7 @@ var campaign_report_visible := false
 
 func _ready() -> void:
 	add_child(diorama)
+	add_child(rival_presentation)
 	add_child(map_draw)
 	map_draw.name = "ProjectedBoardEffects"
 	map_draw.add_child(ground)
@@ -90,8 +97,10 @@ func _ready() -> void:
 		button(id,MAPS[id],244+(index%4)*282,230+floori(index/4.0)*49,270,select_map.bind(id))
 		buttons[id].disabled = not SLOTS.has(id)
 		index += 1
-	button("defense","Оборона",420,427,365,set_duel.bind(false))
-	button("duel","Дуэль с ИИ",815,427,365,set_duel.bind(true))
+	button("defense","Оборона",230,427,360,set_duel.bind(false))
+	button("duel","Дуэль с ИИ",620,427,360,set_duel.bind(true))
+	button("coop","Кооператив · 2",1010,427,360,set_coop_mode)
+	buttons.coop.tooltip_text = "Два локальных игрока · одна карта и общий бюджет"
 	buttons.duel.disabled = not has_method("send_unit")
 	button("learn","Обучение",620,483,360,toggle_tutorial)
 	create_campaign_menu_buttons()
@@ -104,7 +113,7 @@ func _ready() -> void:
 	button("help","?",701,8,48,func() -> void: show_help = not show_help)
 	button("pause","Пауза",963,8,160,toggle_pause)
 	button("restart","Заново",1130,8,138,restart)
-	button("start","Начать",1300,8,280,start_wave)
+	button("start","Начать",1300,8,280,request_wave_start)
 	button("power","Мощь · 0",1300,335,136,pick_branch.bind("branch_power"))
 	button("speed_branch","Темп · 0",1444,335,136,pick_branch.bind("branch_speed"))
 	for key: String in ["power","speed_branch"]:
@@ -112,11 +121,18 @@ func _ready() -> void:
 		buttons[key].clip_text = true
 	button("orders","Отряды",1300,748,135,toggle_orders)
 	button("rival_map","Карта ИИ",1444,748,136,toggle_rival_map)
-	var y := 318
+	var dispatch_index := 0
 	for code: String in TROOPS:
-		button("send"+code,"",1300,y,280,tactical.bind("send",code))
-		y += 52
-	y = 130
+		var card := rival_presentation.card_rect(dispatch_index)
+		button("send"+code,TROOPS[code],int(card.position.x),int(card.position.y)+55,int(card.size.x),tactical.bind("send",code))
+		var send: Button = buttons["send"+code]
+		send.position = card.position
+		send.size = card.size
+		send.set_meta("illustrated_duel_card",true)
+		send.clip_text = true
+		send.add_theme_font_size_override("font_size",13)
+		dispatch_index += 1
+	var y := 130
 	for key: String in Tower.DATA:
 		button(key,"%s    ·    %d" % [NAMES[key],Tower.DATA[key][0]],1300,y,280,issue.bind("build",key))
 		var choice: Button = buttons[key]
@@ -174,6 +190,8 @@ func _ready() -> void:
 	battle_ended.connect(record_campaign_result)
 	wave_cleared.connect(practice_wave_cleared)
 	command_executed.connect(practice_action_done)
+	command_executed.connect(func(_cmd: Dictionary) -> void: coop.invalidate_plan(self))
+	wave_cleared.connect(func(_index: int) -> void: coop.clear_ready())
 	wave_started.connect(practice_wave_started)
 	attach("Voice","res://scripts/voice/voice.gd")
 	attach("Radio","res://scripts/audio/radio.gd")
@@ -195,6 +213,10 @@ func load_menu_preferences() -> void:
 	tutorial = stored_tutorial if stored_tutorial is bool else true
 	var stored_duel: Variant = preferences.get_value("ui","duel",false)
 	duel = stored_duel is bool and stored_duel and has_method("send_unit")
+	var stored_coop: Variant = preferences.get_value("ui","coop",false)
+	coop_choice = stored_coop is bool and stored_coop
+	if coop_choice:
+		duel = false
 	var stored_difficulty: Variant = preferences.get_value("ui","difficulty","standard")
 	set_difficulty(Difficulty.normalize(stored_difficulty if stored_difficulty is String else "standard"))
 	var stored_motion: Variant = preferences.get_value("ui","reduced_motion",false)
@@ -206,6 +228,7 @@ func save_menu_preferences() -> void:
 	preferences.set_value("ui","difficulty",difficulty_id)
 	preferences.set_value("ui","reduced_motion",ui.reduced_motion)
 	preferences.set_value("ui","duel",return_duel if not active_mission.is_empty() or not practice_mode.is_empty() else duel)
+	preferences.set_value("ui","coop",coop_choice)
 	var error := preferences.save(SETTINGS)
 	if error != OK:
 		push_warning("Не удалось сохранить настройки меню: %s" % error_string(error))
@@ -218,7 +241,16 @@ func select_map(id: String) -> void:
 	refresh()
 
 func set_duel(value: bool) -> void:
+	coop_choice = false
 	duel = value and has_method("send_unit")
+	save_menu_preferences()
+	refresh()
+
+func set_coop_mode() -> void:
+	if not in_menu or menu_page != "quick":
+		return
+	coop_choice = true
+	duel = false
 	save_menu_preferences()
 	refresh()
 
@@ -246,10 +278,12 @@ func normal_speed() -> void:
 	pace = 1
 
 func open_menu() -> void:
+	coop.stop()
 	close_audio_settings()
 	if is_instance_valid(difficulty_dialog):
 		difficulty_dialog.hide()
 	rival_map_view = false
+	rival_presentation.reset()
 	if not in_menu and (not active_mission.is_empty() or not practice_mode.is_empty()):
 		duel = return_duel
 	if not active_mission.is_empty() and campaign.completed(active_mission):
@@ -293,6 +327,9 @@ func choose_mode(enabled: bool) -> void:
 		active_mission = ""
 		practice_mode = ""
 		return_duel = duel
+		coop.active = menu_page == "quick" and coop_choice
+		if coop.active:
+			duel = false
 		if menu_page == "campaign":
 			var id := campaign.selected
 			if not campaign.unlocked(id,SLOTS):
@@ -309,7 +346,7 @@ func choose_mode(enabled: bool) -> void:
 		if not SLOTS.has(starting_map):
 			starting_map = "river"
 	in_menu = false
-	with_voice = enabled
+	with_voice = enabled and not coop.active
 	if fresh:
 		map_id = ""
 		if "duel_enabled" in self:
@@ -321,7 +358,7 @@ func choose_mode(enabled: bool) -> void:
 		overlay.show()
 	if has_node("Voice"):
 		get_node("Voice").set_process_input(false)
-	voice_mode_requested.emit(enabled)
+	voice_mode_requested.emit(with_voice)
 	refresh()
 
 # Campaign menu and local training are independent of match simulation.
@@ -410,8 +447,12 @@ func refresh_campaign_menu() -> void:
 	for key: String in MAPS:
 		buttons[key].visible = quick or training
 		buttons[key].set_pressed_no_signal(key == chosen_map)
-	for key: String in ["defense","duel","learn","voice","silent"]:
+	for key: String in ["defense","duel","coop","learn","voice","silent"]:
 		buttons[key].visible = quick
+	buttons.learn.visible = quick and not coop_choice
+	buttons.voice.visible = quick and not coop_choice
+	buttons.silent.text = "Играть вдвоём" if coop_choice and quick else "Играть без голоса"
+	buttons.silent.position.x = 620 if coop_choice and quick else 815
 	for key: String in ["home","campaign","quick","training"]:
 		var nav: Button = buttons["mnav_"+key]
 		nav.show()
@@ -461,7 +502,7 @@ func menu_wrap(x: float, y: float, text: String, width: float, font_size: int, c
 	return y
 
 func draw_menu() -> void:
-	var version := str(ProjectSettings.get_setting("application/config/version","0.10.0"))
+	var version := str(ProjectSettings.get_setting("application/config/version","dev"))
 	ui.draw_menu_frame(self,diorama.backdrop,menu_page,version)
 	match menu_page:
 		"campaign":
@@ -471,8 +512,10 @@ func draw_menu() -> void:
 			note(230,150,"ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
 			map_presenter.draw_map_selector(self,ui,buttons,MAPS,chosen_map,ROUTES,SLOTS,WaveManager.MAP_LIMITS)
 			note(230,358,"РЕЖИМ ИГРЫ",17,PAPER,1140)
-			note(230,502,"СПОСОБ УПРАВЛЕНИЯ",17,GOLD,1140)
-			note(230,655,"Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
+			note(230,502,"ДВА ИГРОКА · ОБЩАЯ КАРТА И БЮДЖЕТ" if coop_choice else "СПОСОБ УПРАВЛЕНИЯ",17,GOLD,1140)
+			if coop_choice:
+				note(230,530,"P1: мышь / F2 · P2: геймпад (крестовина, A, Y) или J/L, I/K, U, O",18,PAPER,1140)
+			note(230,655,"Локально, на одном экране · волны после готовности обоих" if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
 		"training":
 			ui.draw_mode_chrome(self)
 			note(230,150,"ПОЛИГОН · ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
@@ -851,7 +894,7 @@ func open_audio_settings() -> void:
 	if is_instance_valid(audio_dialog):
 		audio_dialog.queue_free()
 	audio_dialog = AcceptDialog.new()
-	var panel := configure_dialog(audio_dialog,"Настройки звука и голоса","Готово",Vector2i(580,475))
+	var panel := configure_dialog(audio_dialog,"Настройки звука и голоса","Готово",Vector2i(580,610))
 	append_voice_backend_settings(panel)
 	var radio := get_node_or_null("Radio")
 	if not radio or not radio.has_method("get_audio_settings"):
@@ -860,6 +903,11 @@ func open_audio_settings() -> void:
 		panel.add_child(unavailable)
 	else:
 		var settings: Dictionary = radio.call("get_audio_settings")
+		append_soundtrack_settings(panel,radio)
+		if radio.has_method("stop_music_preview"):
+			audio_dialog.visibility_changed.connect(func() -> void:
+				if not audio_dialog.visible and is_instance_valid(radio):
+					radio.call("stop_music_preview"))
 		var names := {"master":"Общая громкость","music":"Музыка","voice":"Диктор и радио","sfx":"Звуки игры"}
 		for key: String in names:
 			var row := HBoxContainer.new()
@@ -883,7 +931,7 @@ func open_audio_settings() -> void:
 			slider.value_changed.connect(func(value: float) -> void:
 				pct.text = "%d%%" % roundi(value)
 				radio.call("set_audio_setting",key,value))
-			if key != "master" and radio.has_method("preview_audio"):
+			if key not in ["master","music"] and radio.has_method("preview_audio"):
 				var preview_button := Button.new()
 				preview_button.text = "▶"
 				preview_button.tooltip_text = "Прослушать"
@@ -899,7 +947,65 @@ func open_audio_settings() -> void:
 		description.text = "Изменения применяются сразу и сохраняются автоматически."
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		panel.add_child(description)
-	audio_dialog.popup_centered(bounded_dialog_size(Vector2i(580,475)))
+	audio_dialog.popup_centered(bounded_dialog_size(Vector2i(580,610)))
+
+func append_soundtrack_settings(panel: VBoxContainer, radio: Node) -> void:
+	if not radio.has_method("get_soundtrack_options") or not radio.has_method("preview_music"):
+		return
+	panel.add_child(HSeparator.new())
+	var title := Label.new()
+	title.text = "Саундтрек"
+	title.add_theme_color_override("font_color",GOLD)
+	panel.add_child(title)
+	var selector := OptionButton.new()
+	selector.name = "soundtrack"
+	selector.fit_to_longest_item = false
+	panel.add_child(selector)
+	var description := Label.new()
+	description.name = "soundtrack_description"
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(description)
+	var options: Array = radio.call("get_soundtrack_options")
+	for info: Dictionary in options:
+		var index := selector.item_count
+		var available := bool(info.get("available",false))
+		selector.add_item(str(info.label)+("" if available else " · недоступен"))
+		selector.set_item_metadata(index,str(info.id))
+		selector.set_item_disabled(index,not available)
+		selector.get_popup().set_item_tooltip(index,str(info.description))
+		if bool(info.get("selected",false)):
+			selector.select(index)
+			description.text = str(info.description)
+	var label := Label.new()
+	label.text = "Прослушать тему выбранного набора:"
+	panel.add_child(label)
+	var previews := HBoxContainer.new()
+	panel.add_child(previews)
+	for key: String in ["menu","hq","battle"]:
+		var preview := Button.new()
+		preview.name = "preview_score_"+key
+		preview.text = {"menu":"Меню ▶","hq":"Штаб ▶","battle":"Бой ▶"}[key]
+		preview.tooltip_text = "Прослушать выбранную тему"
+		preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		preview.pressed.connect(func() -> void: radio.call("preview_music",key))
+		previews.add_child(preview)
+	var restore := Button.new()
+	restore.name = "stop_score_preview"
+	restore.text = "Вернуть"
+	restore.tooltip_text = "Завершить прослушивание и вернуть обычную музыку игры"
+	restore.pressed.connect(func() -> void: radio.call("stop_music_preview"))
+	previews.add_child(restore)
+	selector.item_selected.connect(func(index: int) -> void:
+		var id := str(selector.get_item_metadata(index))
+		var saved: bool = radio.call("set_audio_setting","soundtrack",id)
+		for info: Dictionary in radio.call("get_soundtrack_options"):
+			if bool(info.get("selected",false)):
+				for i: int in selector.item_count:
+					if selector.get_item_metadata(i) == info.id:
+						selector.select(i)
+				description.text = str(info.description) if saved else "Не удалось сохранить выбор. "+str(info.description))
+	panel.add_child(HSeparator.new())
+
 
 func append_voice_backend_settings(panel: VBoxContainer) -> void:
 	var module := get_node_or_null("Voice")
@@ -982,7 +1088,7 @@ func button(key: String, caption: String, x: int, y: int, width: int, action: Ca
 		if style == "disabled":
 			box.bg_color = INK
 		b.add_theme_stylebox_override(style,box)
-	b.toggle_mode = key in MAPS or key in ["defense","duel","learn"]
+	b.toggle_mode = key in MAPS or key in ["defense","duel","coop","learn"]
 	if b.toggle_mode:
 		var active := b.get_theme_stylebox("pressed") as StyleBoxFlat
 		active.bg_color = Color("845420")
@@ -1009,8 +1115,14 @@ func begin_match(id: String) -> void:
 	clear_preview()
 	show_help = false
 	orders_tab = false
-	step = 0 if tutorial else -1
+	step = 0 if tutorial and not coop.active else -1
 	reset(id,"story" if not practice_mode.is_empty() else "")
+	rival_presentation.reset()
+	if get("rival") != null:
+		get("rival").configure_board(id,ROUTES[id],SLOTS[id],routes_for_map(id))
+	if coop.active:
+		coop.begin(self)
+		message = "Два игрока · общий бюджет · оба должны быть готовы"
 	campaign_recorded = false
 	campaign_result = ""
 	campaign_after = ""
@@ -1027,10 +1139,47 @@ func begin_match(id: String) -> void:
 	elif step == 0:
 		selected = lesson_slot()
 
+# Battle.tick may call start_wave when preparation expires. In a cooperative
+# match it is a gate, never an implicit player acknowledgement.
+func start_wave() -> void:
+	if coop.active and not coop.both_ready():
+		if wave and not wave.active and wave.index > 0:
+			wave.preparation = maxf(wave.preparation,1.0)
+		return
+	var before: int = wave.index if wave else -1
+	super.start_wave()
+	if coop.active and wave and wave.index > before:
+		coop.clear_ready()
+
+func request_wave_start() -> void:
+	if coop.active:
+		coop_request_ready(1)
+	else:
+		start_wave()
+
+func coop_request_ready(player: int) -> void:
+	if not coop.toggle_ready(self,player):
+		return
+	message = "P%d · %s" % [player,"готов" if coop.ready[player-1] else "готовность отменена"]
+	if coop.both_ready():
+		start_wave()
+	refresh()
+	queue_redraw()
+
+func maintenance(action: String, slot_id: String) -> void:
+	var before: int = money
+	var count := towers.size()
+	var tower: Tower = towers.get(slot_id)
+	var integrity := tower.integrity if tower else -1
+	super.maintenance(action,slot_id)
+	if coop.active and (before != money or count != towers.size() or (is_instance_valid(tower) and integrity != tower.integrity)):
+		coop.invalidate_plan(self)
+
 func change_mode() -> void:
 	var t: Tower = towers.get(selected)
 	if t and not paused and not ended:
 		t.mode = (t.mode + 1) % 3
+		coop.invalidate_plan(self)
 
 func issue(action: String, key: String) -> void:
 	clear_preview()
@@ -1038,16 +1187,21 @@ func issue(action: String, key: String) -> void:
 		"ability_name":key if action=="ability" else ""})
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey:
-		return
 	if menu_dialog_open():
+		return
+	if coop.active and coop.handle_input(self,event):
+		get_viewport().set_input_as_handled()
+		refresh()
+		queue_redraw()
+		return
+	if not event is InputEventKey:
 		return
 	if in_menu:
 		if event.keycode == KEY_ESCAPE and event.pressed and not event.echo and menu_page != "home":
 			open_menu_page("home")
 			get_viewport().set_input_as_handled()
 		return
-	if event.keycode == KEY_F4 and event.pressed and not event.echo and not entry_has_focus():
+	if event.keycode == KEY_F4 and event.pressed and not event.echo:
 		toggle_rival_map()
 		get_viewport().set_input_as_handled()
 		return
@@ -1131,6 +1285,7 @@ func _process(dt: float) -> void:
 	else:
 		shake = Vector2.ZERO
 	update_board_visuals()
+	update_rival_presentation(dt)
 	diorama.effects_enabled = motion_effects_active()
 	diorama.update_figures(towers,units,0.0 if paused or ended or (voice_only() and voice_failed()) else dt*pace,animation_time)
 	if ghost and (ghost_slot != selected or towers.has(selected) or paused or ended or show_help or orders_tab or wave.index >= wave.limit):
@@ -1180,14 +1335,14 @@ func refresh() -> void:
 	var failed := voice_only() and voice_failed()
 	for key: String in buttons:
 		var b: Button = buttons[key]
-		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel"] or campaign_menu_button(key)
+		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel","coop"] or campaign_menu_button(key)
 		var accessible := in_menu or not voice_only() or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill"]
 		b.mouse_filter = Control.MOUSE_FILTER_STOP if accessible else Control.MOUSE_FILTER_IGNORE
 		b.focus_mode = Control.FOCUS_ALL if accessible else Control.FOCUS_NONE
 		if menu_key:
 			b.visible = in_menu
 			if b.toggle_mode:
-				b.set_pressed_no_signal(key == chosen_map or (key == "defense" and not duel) or (key == "duel" and duel) or (key == "learn" and tutorial))
+				b.set_pressed_no_signal(key == chosen_map or (key == "defense" and not duel and not coop_choice) or (key == "duel" and duel and not coop_choice) or (key == "coop" and coop_choice) or (key == "learn" and tutorial))
 		elif in_menu:
 			b.hide()
 		else:
@@ -1234,10 +1389,10 @@ func refresh() -> void:
 	buttons.cancel.visible = buttons.confirm.visible
 	buttons.orders.visible = opponent_available()
 	buttons.rival_map.visible = opponent_available()
-	buttons.orders.text = "К башням" if orders_tab else "Отряды"
+	buttons.orders.text = "Башни" if orders_tab else "Отряды"
 	buttons.rival_map.text = "Моя карта" if rival_map_view else "Карта ИИ"
-	buttons.rival_map.tooltip_text = "Переключить карту · F4"
-	buttons.orders.tooltip_text = "Открыть список игровых отрядов"
+	buttons.rival_map.tooltip_text = "Вернуться к своей карте и башням · F4" if rival_map_view else "Посмотреть арену ИИ · F4"
+	buttons.orders.tooltip_text = "Вернуться к своей карте и башням" if orders_tab else "Открыть список игровых отрядов"
 	buttons.orders.disabled = ended or phase == "last_directive"
 	buttons.rival_map.disabled = ended or phase == "last_directive"
 	var opponent: Variant = get("rival") if duel else null
@@ -1246,8 +1401,10 @@ func refresh() -> void:
 		send.visible = orders_tab and opponent != null
 		if send.visible:
 			var cost: int = opponent.COST[code]
-			send.text = "%s   ·   %d" % [TROOPS[code],cost]
+			send.text = "%s · %d кр." % [TROOPS[code],cost]
 			send.disabled = locked or not wave.active or wave.index >= wave.limit or money < cost
+			var why := "Во время волны" if not wave.active else "Не хватает кредитов" if money < cost else "Отправить отряд"
+			send.tooltip_text = "%s · %s · %d кр.\n%s" % [TROOPS[code],RivalModel.ROLES[code],cost,why]
 	if t:
 		var price := "%d кр." % t.repair_price() if wave.index < wave.limit else "бесплатно"
 		if t.repair_wait > 0.000001:
@@ -1270,6 +1427,12 @@ func refresh() -> void:
 	buttons.pause.text = "Продолжить" if paused else "Пауза"
 	buttons.start.disabled = ended or paused or wave.active
 	buttons.start.text = "Волна %d / %d" % [wave.index,wave.limit] if wave.active or ended else "Начать волну %d" % (wave.index+1)
+	if coop.active and not wave.active and not ended:
+		buttons.start.text = "P1: готов ✓" if coop.ready[0] else "P1: готовность"
+		buttons.start.disabled = locked or wave.index >= wave.limit or pending_sale != null
+		buttons.start.tooltip_text = "Волна начинается после готовности обоих; нажмите повторно для отмены"
+	else:
+		buttons.start.tooltip_text = ""
 	for key: String in Tower.DATA:
 		buttons[key].visible = not t and not orders_tab
 		buttons[key].disabled = paused or ended or wave.index == wave.limit or t != null or not build_slots(map_id).has(selected) or (practice_active() and money < int(Tower.DATA[key][0]))
@@ -1551,7 +1714,7 @@ func draw_board() -> void:
 	note(base.x+12,base.y+25,"ШТАБ",20,GOLD)
 	var t: Tower = towers.get(selected)
 	if not with_voice and not practice_active():
-		note(12,-20,MAPS[map_id] + " · F2",16,GOLD)
+		note(12,-20,("P1 · F2" if coop.active else MAPS[map_id] + " · F2"),16,GOLD)
 	draw_set_transform_matrix(board_view_transform())
 	if ghost and build_slots(map_id).has(ghost_slot):
 		var point: Vector2 = build_slots(map_id)[ghost_slot]
@@ -1587,6 +1750,8 @@ func draw_board() -> void:
 			# Buildable coordinate centres are subtle, small and unobtrusive.
 			draw_circle(p,2.4,Color("c3e6d19c"),true,-1,true)
 	draw_grid_axes()
+	if coop.active and all_targets.has(coop.slot):
+		coop.draw_marker(self,board_to_screen(all_targets[coop.slot]))
 	draw_set_transform_matrix(board_view_transform())
 	for key: String in ABILITIES:
 		if buttons[key].is_hovered() and not buttons[key].disabled:
@@ -1613,7 +1778,9 @@ func draw_board() -> void:
 		var title := "ВОЛНА %d / %d" % [upcoming,wave.limit]
 		if counts.has("X"):
 			title += "  ·  БОСС: КОЛОСС"
-		if not practice_mode.is_empty():
+		if coop.active:
+			title += "  ·  ГОТОВЫ %d / 2" % coop.ready_count()
+		elif not practice_mode.is_empty():
 			title += "  ·  ПОЛИГОН · запуск по кнопке"
 		elif wave.preparation > 0:
 			title += "  ·  Подготовка %d с" % ceili(wave.preparation)
@@ -1724,40 +1891,47 @@ func entry_has_focus() -> bool:
 func toggle_orders() -> void:
 	set_orders_view(not orders_tab)
 
+# A single transition owns both the displayed arena and the sidebar.
+# Closing either tab restores actual own-board mouse/keyboard interactions.
 func set_orders_view(value: bool) -> void:
-	if not opponent_available() or ended or phase == "last_directive":
+	if not opponent_available() or (value and (ended or phase == "last_directive")):
 		return
-	orders_tab = value
-	if not value:
-		rival_map_view = false
-	cancel_sale()
-	clear_preview()
-	refresh()
-	queue_redraw()
+	apply_duel_view(value,rival_map_view and value)
 
 func toggle_rival_map() -> void:
 	set_rival_view(not rival_map_view)
 
 func set_rival_view(value: bool) -> void:
-	if not opponent_available() or ended or phase == "last_directive":
+	if not opponent_available() or (value and (ended or phase == "last_directive")):
 		return
-	rival_map_view = value
-	if value:
-		orders_tab = true
+	apply_duel_view(value,value)
+
+func apply_duel_view(orders: bool, viewing_rival: bool) -> void:
+	orders_tab = orders
+	rival_map_view = viewing_rival and orders
 	cancel_sale()
 	clear_preview()
+	update_board_visuals()
+	update_rival_presentation(0.0)
 	refresh()
 	queue_redraw()
+
+func update_rival_presentation(dt: float) -> void:
+	rival_presentation.update_view(get("rival"),map_id,opponent_available() and orders_tab,
+		rival_map_view,0.0 if paused or ended else dt*pace,animation_time,
+		motion_effects_active(),scale.x)
 
 func draw_rival_map() -> void:
 	var opponent: Variant = get("rival")
 	draw_rect(Rect2(0,0,1280,720),Color("182c30"))
-	draw_rect(Rect2(8,8,1264,704),Color("b8a47a"),false,2)
-	note(24,36,"КАРТА СОПЕРНИКА",25,GOLD)
-	note(600,36,"Штаб %d/15     ·     Ресурсы %d" % [ceili(opponent.hp),opponent.money],20,PAPER,640)
-	opponent.draw(self,Rect2(24,60,1232,575))
-	note(24,654,"Красные — отряды  ·  Синие — позиции ИИ",19,PAPER)
-	note(24,678,"F4 — моя карта     ·     Игра продолжается",18,GOLD)
+	rival_presentation.draw_map(self,Rect2(0,0,1280,720),true)
+	DossierSkin.draw_panel(self,Rect2(12,9,1256,57),Color("172e37"),"card")
+	note(28,33,"АРЕНА ИИ · "+MAPS.get(map_id,map_id).to_upper(),24,GOLD)
+	note(28,54,"Обе стороны продолжают играть",15,PAPER)
+	note(740,34,"Штаб %d/15   ·   %d кр." % [ceili(opponent.hp),opponent.money],20,PAPER,505)
+	note(745,54,"F4 / Моя карта — вернуться к башням",15,PAPER,490)
+	DossierSkin.draw_panel(self,Rect2(20,651,1238,40),Color("193337"),"tag")
+	note(38,677,"Реальные позиции ИИ и отправленные отряды · "+str(opponent.snapshot().units.size())+" на маршруте",17,PAPER)
 	ui.draw_side_panel(self)
 	draw_status(null)
 
@@ -1785,13 +1959,14 @@ func tactical(action: String, arg: String) -> void:
 			set_orders_view(not orders_tab if arg == "toggle" or arg.is_empty() else arg == "show")
 		"send":
 			if duel and not paused and not ended and arg in TROOPS and has_method("send_unit"):
-				orders_tab = true
+				if not orders_tab:
+					apply_duel_view(true,false)
 				call("send_unit",arg)
 		"select","target","branch_power","branch_speed":
 			if paused or ended or not target_slots(map_id).has(arg):
 				return
-			orders_tab = false
-			rival_map_view = false
+			if orders_tab or rival_map_view:
+				apply_duel_view(false,false)
 			selected = arg
 			if action == "target":
 				change_mode()
@@ -1872,6 +2047,15 @@ func draw_guidance() -> void:
 			"Ускорь   /   Обычная скорость   /   Пауза   /   Продолжить",
 			"Начать заново   /   Вернуться в меню"
 		])
+		if coop.active:
+			lines = PackedStringArray([
+				"P1 · щёлкните площадку, затем действие справа · F2 для текста",
+				"P2 · крестовина ←/→ или J/L: выбрать площадку",
+				"P2 · крестовина ↑/↓ или I/K: выбрать действие",
+				"P2 · A или U: выполнить выбранное действие",
+				"P1 · кнопка готовности / P2 · Y или O: подтвердить волну",
+				"Общий бюджет · после изменения плана подтвердите готовность заново"
+			])
 		if duel:
 			lines.append("Отправь пехоту   /   Пошли БТР   /   Отправь дрон   /   Пошли танк")
 		if accepts_heat():
@@ -1881,7 +2065,7 @@ func draw_guidance() -> void:
 		var panel := Rect2(190,83,900,520)
 		overlay.draw_rect(panel,INK)
 		overlay.draw_rect(panel,GOLD,false,2)
-		guide_text(130,"Приказы · " + MAPS[map_id],GOLD)
+		guide_text(130,("Кооператив · " if coop.active else "Приказы · ") + MAPS[map_id],GOLD)
 		for i: int in lines.size():
 			guide_text(183+i*42,lines[i],PAPER)
 		guide_text(573,"Закрыть помощь" if voice_only() else "F2 · Текстовый приказ     Esc · Закрыть помощь",GOLD)
@@ -1939,19 +2123,24 @@ func draw_status(t: Tower) -> void:
 	if duel and get("rival") != null:
 		var opponent: Variant = get("rival")
 		if orders_tab:
-			note(1300,36,"Штаб ИИ · %d / 15" % ceili(opponent.hp),23,GOLD)
+			note(1300,32,"Штаб ИИ · %d / 15" % ceili(opponent.hp),23,GOLD)
 			if not rival_map_view:
-				opponent.draw(self,Rect2(1300,58,280,164))
+				rival_presentation.draw_map(self,Rect2(1300,45,280,157.5))
 			else:
-				note(1300,78,"Карта открыта",18,PAPER)
-				note(1300,108,"%d кредитов у ИИ" % opponent.money,17,PAPER)
-				note(1300,140,"F4 — вернуться",17,GOLD)
-			note(1300,249,"Отправить отряд",21,GOLD)
-			note(1300,520,"Отряды отправляются",16,PAPER)
-			note(1300,545,"во время волны.",16,PAPER)
-			note(1290,590,message,15,PAPER,300)
+				DossierSkin.draw_panel(self,Rect2(1300,45,280,147),Color("263e44"),"card")
+				note(1310,76,"АРЕНА ОТКРЫТА",19,PAPER)
+				note(1310,106,"%d кредитов у ИИ" % opponent.money,17,PAPER)
+				note(1310,137,"%d отрядов · %d башен" % [opponent.snapshot().units.size(),opponent.snapshot().buildings.size()],15,PAPER)
+				note(1310,174,"F4 — назад к своей карте",15,GOLD)
+			note(1300,219,"ОТРЯДЫ · %d КР." % money,17,GOLD)
+			var dispatch_index := 0
+			for code: String in TROOPS:
+				rival_presentation.draw_card(self,ui,buttons["send"+code],code,dispatch_index,money >= int(opponent.COST[code]))
+				dispatch_index += 1
+			note(1300,648,"Во время активной волны",14,PAPER)
+			note(1300,681,message,14,PAPER,280)
 			return
-	note(1300,32,slot_label(selected),23,GOLD)
+	note(1300,32,("P1 · " if coop.active else "")+slot_label(selected),23,GOLD)
 	var detail := "Свободная позиция" if build_slots(map_id).has(selected) else block_reason(map_id,selected) + " · цель"
 	if ghost:
 		detail = "%d кр. · радиус %d" % [Tower.DATA[ghost_kind][0],Tower.DATA[ghost_kind][3]]
@@ -2223,6 +2412,14 @@ func draw_task_panel() -> void:
 		detail = data.task + "  [%d/%d]" % [mini(value,data.goal),data.goal]
 		if not campaign_result.is_empty():
 			detail = campaign_result
+	elif coop.active:
+		title = "P1 %s · P2 %s · общий бюджет %d кр." % ["ГОТОВ" if coop.ready[0] else "ОЖИДАНИЕ","ГОТОВ" if coop.ready[1] else "ОЖИДАНИЕ",money] if not wave.active else "СОВМЕСТНАЯ ОБОРОНА · общий бюджет %d кр." % money
+		detail = "P2 · %s · %s" % [slot_label(coop.slot),coop.action_caption(self)]
+		if not coop.last_result.is_empty():
+			detail += "  |  "+coop.last_result
+		else:
+			detail += "  ·  J/L позиция · I/K действие · U выполнить · O готов"
+		detail = fit_ui_text(detail,830,17)
 	elif practice_active():
 		var label := "ПОШАГОВЫЙ ПОЛИГОН" if practice_mode == "guided" else "СВОБОДНЫЙ ПОЛИГОН"
 		title = "%s · %d / 5 · мышь и F2 доступны" % [label,practice_flags.size()]

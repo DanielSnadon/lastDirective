@@ -89,7 +89,7 @@ func register_button(key: String, b: Button) -> void:
 	var fill: Color = colors[0]
 	var border: Color = colors[1]
 	var foreground: Color = colors[2]
-	var card := key.begins_with("mhome_") or b.has_meta("illustrated_map_card")
+	var card := key.begins_with("mhome_") or b.has_meta("illustrated_map_card") or b.has_meta("illustrated_duel_card")
 	var base: StyleBox = StyleBoxEmpty.new() if card else DossierSkin.button_style(DossierSkin.NORMAL,DossierSkin.panel_tint(fill))
 	# Native hit targets use one local nine-sliced art style for interactive
 	# states. Their margins never change; advance() changes the material only.

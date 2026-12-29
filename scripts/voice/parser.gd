@@ -89,21 +89,27 @@ func maintenance(phrase: String, map_id: String) -> Dictionary:
 	return {}
 
 
+const RALLY_PHRASES := [
+	"не сдаваться","не сдаемся","не сдавайся","не сдавайтесь","так держать","держимся вместе","держитесь команда",
+	"мы справимся","у нас получится","у нас все получится","вперед команда","давай команда","держись команда",
+	"огонь","держись","держать","держимся","держитесь","ура","стойте","выстоим"
+]
+
 func rally_count(phrase: String) -> int:
-	# Validate the entire transcript before publishing any impulses.
-	var words := phrase.split(" ")
+	# Validate the complete transcript; pick longest exact cheer, never
+	# extract generic praise from unrelated conversation. At most 20 pulses.
+	var words := phrase.split(" ",false)
 	var index := 0
 	var count := 0
 	while index < words.size():
-		match words[index]:
-			"огонь", "держись", "держать", "держимся", "ура", "стойте", "выстоим":
-				index += 1
-			"не":
-				if index + 1 >= words.size() or words[index + 1] != "сдаваться":
-					return 0
-				index += 2
-			_:
-				return 0
+		var length := 0
+		for form: String in RALLY_PHRASES:
+			var parts := form.split(" ",false)
+			if parts.size() > length and index+parts.size() <= words.size() and " ".join(words.slice(index,index+parts.size())) == form:
+				length = parts.size()
+		if length == 0 or count >= 20:
+			return 0
+		index += length
 		count += 1
 	return count
 
@@ -312,3 +318,11 @@ func parse_utterance(raw: String, map_id: String, allow_short: bool = false) -> 
 	var result: Array[Dictionary] = interpreter.interpret(raw,map_id,allow_short)
 	skipped_fragments = interpreter.skipped
 	return result
+
+# Used only by the live voice UI. No inferred action or location is executed.
+func incomplete_prefix(raw: String,map_id: String) -> String:
+	return FreeSpeech.new(self).incomplete_prefix(raw,map_id)
+
+
+func continuation_place(raw: String,map_id: String) -> String:
+	return FreeSpeech.new(self).continuation_place(raw,map_id)

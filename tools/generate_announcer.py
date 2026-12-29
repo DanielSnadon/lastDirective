@@ -4,6 +4,7 @@
 Usage: python tools/generate_announcer.py --model path/to/ru_RU-denis-medium.onnx
 Requires piper-tts>=1.5, ffmpeg. Model weights stay outside the repository.
 Optional --formations JSON array of strings creates full formation clips as well.
+Use --only-context to render only the short new story/training/encouragement clips.
 """
 from __future__ import annotations
 
@@ -58,6 +59,22 @@ DISPATCH = {
 }
 
 
+# Friendly, concise game commentary; no command or trigger phrases.
+CONTEXT = {
+    'progress_1': 'Хорошая работа.',
+    'progress_2': 'Ещё один этап позади.',
+    'progress_3': 'Есть время перевести дух.',
+    'progress_4': 'Мы на связи. Всё идёт по плану.',
+    'story_intro': 'Новая глава истории. Запись открыта.',
+    'training_intro': 'Это учебный полигон. Здесь можно пробовать без спешки.',
+    'training_done': 'Зачёт получен. Хорошая работа!',
+    'boss': 'Особый этап. Вся команда рядом.',
+    'final': 'Связь с командой сохранена. Последний этап.',
+    'story_victory': 'Задание выполнено. Новая запись в архиве.',
+    'retry': 'Этот этап остаётся доступным. Можно попытаться снова.',
+}
+
+
 def formation(codes: str) -> str:
     labels = [TYPES[k] for k in sorted(set(codes)) if k in TYPES and k != 'X']
     if not labels:
@@ -73,12 +90,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', type=Path, required=True)
     parser.add_argument('--formations', type=Path)
-    parser.add_argument('--only-formations', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--only-formations', action='store_true')
+    mode.add_argument('--only-context', action='store_true')
     args = parser.parse_args()
     from piper_tts import PiperVoice, SynthesisConfig
     voice = PiperVoice.load(args.model)
     lines = {}
     if not args.only_formations:
+        lines.update({f'audio/announcer/context_{k}.ogg': t for k, t in CONTEXT.items()})
+    if not args.only_formations and not args.only_context:
         lines.update({f'audio/announcer/map_{k}.ogg': t for k, t in MAPS.items()})
         lines.update({f'audio/announcer/enemy_{k.lower()}.ogg': v.capitalize() + '.' for k, v in TYPES.items()})
         lines.update({'audio/announcer/incoming.ogg': 'Сводка. На подходе:',
@@ -92,8 +113,9 @@ def main() -> None:
     forms = ['I', 'IB', 'IBD', 'IBDT', 'BDHIST', 'BCDHIST']
     if args.formations:
         forms.extend(json.loads(args.formations.read_text(encoding='utf-8')))
-    for key in sorted({''.join(sorted(set(x))) for x in forms}):
-        lines[f'audio/announcer/formation_{key.lower()}.ogg'] = formation(key)
+    if not args.only_context:
+        for key in sorted({''.join(sorted(set(x))) for x in forms}):
+            lines[f'audio/announcer/formation_{key.lower()}.ogg'] = formation(key)
     for rel, text in lines.items():
         output = ROOT / rel
         output.parent.mkdir(parents=True, exist_ok=True)

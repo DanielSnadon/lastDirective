@@ -31,6 +31,16 @@ func run() -> void:
 		if game.towers.has("bridge"):
 			check(game.towers.bridge.kind == "aa_gun" and game.towers.bridge.profile.level == 1,"ordered second action upgraded same game object")
 		check(voice.last_interpretation.contains("(2)"),"compound result feedback")
+		voice.submit_text("Выбери ветку призмы на мосту")
+		check(game.towers.has("bridge") and game.towers.bridge.branch == "power" and game.towers.bridge.profile.level == 2,"spoken visible branch name chooses actual path")
+		voice._on_final(1.0,"Поставь пулемётную точку",voice._generation)
+		check(not game.towers.has("mill") and voice.last_interpretation.begins_with("Распознал начало"),"split phrase waits for exact place in actual scene")
+		voice._on_final(1.0,"у старой мельницы",voice._generation)
+		check(game.towers.has("mill") and game.towers.mill.kind == "mg_nest","split phrase executed after literal place in actual scene")
+		voice.submit_text("скорость х2")
+		check(game.pace == 2,"visible speed shortcut")
+		voice.submit_text("верни обычную скорость")
+		check(game.pace == 1,"natural normal-speed request")
 		var field: LineEdit = game.entry
 		check(field != null,"game text input")
 		if field:

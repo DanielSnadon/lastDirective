@@ -7,7 +7,14 @@ const LEVEL_BUSES := {"master":"Master","music":"Music","voice":"Voice","sfx":"S
 var _audio_settings: Dictionary = DEFAULT_LEVELS.duplicate()
 var _briefing_caption := ""
 var _briefing_queue: Array[String] = []
+var _briefing_index := 0
+var _last_clear_index := 0
+var _context_seen: Dictionary = {}
+var _previewing := false
+const CONTEXT_CUES := ["progress_1","progress_2","progress_3","progress_4","story_intro",
+	"training_intro","training_done","boss","final","story_victory","retry"]
 
+const MAP_ROTATION := ["river","port","canyon","tundra","marsh","forest","station","quarry","islands","ridge"]
 const TOWERS := ["mg_nest", "mortar", "aa_gun", "at_gun", "radar_tower", "tesla", "sniper"]
 const ABILITIES := ["airstrike", "artillery", "emp_flare"]
 
@@ -134,15 +141,39 @@ func _apply_audio_settings() -> void:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.0001,percent / 100.0)))
 		AudioServer.set_bus_mute(bus, percent <= 0.0 or (key == "master" and _audio_settings.mute))
 	if is_node_ready():
-		_duck_alarm((not _ended and _voice.playing) or _phase == "last_directive")
+		if not _can_speak():
+			# Turning speech off must not leave a half-finished phrase to resume later.
+			_drop_voice()
+		else:
+			_duck_alarm((not _ended and _voice.playing) or _phase == "last_directive")
+
+
+func _can_speak() -> bool:
+	return _audio_settings.voice > 0.0 and _audio_settings.master > 0.0 and not _audio_settings.mute
+
+
+func _drop_voice() -> void:
+	_voice.stop()
+	_squelch.stop()
+	_previewing = false
+	_priority = Priority.IDLE
+	_pending = ""
+	_briefing_queue.clear()
+	_duck_alarm(false)
 
 
 func preview_audio(kind: String) -> void:
 	# One channel for narration/feedback, even when testing sound preferences.
 	match kind:
 		"voice":
-			if _priority == Priority.IDLE and not _voice.playing:
+			if not _can_speak() or _previewing:
+				return
+			var controller := get_parent()
+			var settings_pause := _ended or (controller and "paused" in controller and bool(controller.get("paused")))
+			if not _voice.playing or (settings_pause and _priority < Priority.PHASE):
+				_drop_voice()
 				_speak("res://audio/announcer/test.ogg", Priority.REPLY, true)
+				_previewing = _voice.playing
 		"sfx":
 			_effect(preload("res://audio/dispatch/preview.ogg"))
 		"music":
@@ -223,10 +254,52 @@ func _on_map_changed(map_id: String) -> void:
 	_battle.play()
 
 
-func _on_wave_briefing(index: int) -> void:
-	_crossfade(0.0)
-	if _ended or index < 1:
+func _context_path(cue: String) -> String:
+	if not CONTEXT_CUES.has(cue):
+		return ""
+	var path := "res://audio/announcer/context_%s.ogg" % cue
+	return path if ResourceLoader.exists(path) else ""
+
+
+func _append_context(cue: String, budget: float = 8.5) -> void:
+	# Essential composition always precedes commentary; don't use the whole
+	# preparation period for voice, even for long/modded enemy lists.
+	var path := _context_path(cue)
+	if path.is_empty():
 		return
+	var seconds := 0.0
+	for clip: String in _briefing_queue:
+		var stream: AudioStream = load(clip)
+		if stream:
+			seconds += stream.get_length()
+	var context: AudioStream = load(path)
+	if context and seconds + context.get_length() <= budget:
+		_briefing_queue.append(path)
+
+
+func announce_context(cue: String) -> bool:
+	# The tutorial completion callback may occur while the composition is
+	# already being announced. Queue once, never interrupt it or the finale.
+	if cue != "training_done" or _ended or _phase in ["last_stand","last_directive","victory","defeat"] or not _can_speak():
+		return false
+	if _context_seen.has(cue):
+		return false
+	var path := _context_path(cue)
+	if path.is_empty():
+		return false
+	_context_seen[cue] = true
+	if _voice.playing:
+		_briefing_queue.append(path)
+	else:
+		_speak(path, Priority.BRIEFING, true)
+	return true
+
+
+func _on_wave_briefing(index: int) -> void:
+	if _ended or index < 1 or index == _briefing_index:
+		return
+	_crossfade(0.0)
+	_briefing_index = index
 	_briefing_queue.clear()
 	var controller := get_parent()
 	var wave: Variant = controller.get("wave") if controller and "wave" in controller else null
@@ -260,7 +333,20 @@ func _on_wave_briefing(index: int) -> void:
 					_briefing_queue.append(path)
 		if preview.has("X"):
 			_effect(preload("res://audio/dispatch/boss.ogg"))
-		if _priority == Priority.IDLE and not _voice.playing:
+			_append_context("boss")
+		elif index == 1:
+			if controller and "practice_mode" in controller and not str(controller.get("practice_mode")).is_empty():
+				_append_context("training_intro")
+			elif controller and "active_mission" in controller and not str(controller.get("active_mission")).is_empty():
+				_append_context("story_intro")
+		elif "limit" in wave and index == wave.limit:
+			_append_context("final")
+		elif _last_clear_index == index - 1 and index % 3 == 0:
+			var variant := 1 + (floori(index / 3.0) - 1 + MAP_ROTATION.find(_map_id) + 10) % 4
+			_append_context("progress_%d" % variant)
+		if not _can_speak():
+			_briefing_queue.clear()
+		elif _priority == Priority.IDLE and not _voice.playing:
 			_play_briefing()
 		return
 	# Legacy maps and isolated Radio tests retain the fallback cues.
@@ -275,21 +361,27 @@ func _on_wave_briefing(index: int) -> void:
 
 
 func _play_briefing() -> void:
-	if not _ended and not _briefing_queue.is_empty():
-		_speak(_briefing_queue.pop_front(), Priority.BRIEFING, true)
+	while not _ended and not _briefing_queue.is_empty():
+		var path: String = _briefing_queue.pop_front()
+		if ResourceLoader.exists(path):
+			_speak(path, Priority.BRIEFING, true)
+			return
+	_play_pending()
 
 
 func _on_wave_started(_index: int) -> void:
 	_crossfade(1.0)
 	_briefing_queue.clear()
 	_set_caption("")
-	if _priority == Priority.BRIEFING:
+	if _priority == Priority.BRIEFING or _previewing:
 		_voice.stop()
+		_previewing = false
 		_play_pending()
 
 
-func _on_wave_cleared(_index: int) -> void:
+func _on_wave_cleared(index: int) -> void:
 	if not _ended:
+		_last_clear_index = index
 		_effect(preload("res://audio/dispatch/wave_clear.ogg"))
 
 
@@ -308,8 +400,8 @@ func _on_finale_phase_changed(phase: String) -> void:
 	elif phase in ["last_stand", "last_directive"]:
 		_briefing_queue.clear()
 		_set_caption("")
+		_pending = ""
 		if phase == "last_directive":
-			_pending = ""
 			_urgent = false
 		_dispatch(phase, Priority.PHASE)
 
@@ -319,8 +411,12 @@ func _dispatch(cue: String, priority: Priority) -> void:
 
 
 func _speak(path: String, priority: Priority, clean: bool = false) -> void:
+	if not _can_speak():
+		_drop_voice()
+		return
 	if not ResourceLoader.exists(path):
 		return
+	_previewing = false
 	_squelch.stop()
 	_voice.stop()
 	_priority = priority
@@ -369,6 +465,10 @@ func _on_command_executed(command: Dictionary) -> void:
 
 
 func _on_voice_finished() -> void:
+	# A stale completion during a replacement must not cut off the new clip.
+	if _voice.playing:
+		return
+	_previewing = false
 	# One voice at a time; don't put a radio click between briefing fragments.
 	if not _ended and _pending.is_empty() and not _briefing_queue.is_empty():
 		_play_briefing()
@@ -397,7 +497,7 @@ func _play_pending() -> void:
 
 
 func _duck_alarm(active: bool) -> void:
-	active = active and _audio_settings.voice > 0.0 and _audio_settings.master > 0.0 and not _audio_settings.mute
+	active = active and _can_speak()
 	if active == _ducked:
 		return
 	_ducked = active
@@ -429,21 +529,30 @@ func _on_battle_ended() -> void:
 	if _ended:
 		return
 	_ended = true
-	var victory := _phase == "victory"
-	var defeat := _phase == "defeat"
+	var controller := get_parent()
+	var real_end := controller and "ended" in controller and bool(controller.get("ended"))
+	var result := str(controller.get("outcome")) if real_end and "outcome" in controller else ""
+	var victory := _phase == "victory" or (real_end and result == "ДИРЕКТИВА ВЫПОЛНЕНА")
+	var defeat := _phase == "defeat" or (real_end and not victory and not result.is_empty())
+	var story := controller and "active_mission" in controller and not str(controller.get("active_mission")).is_empty()
+	if story and "campaign" in controller and controller.get("campaign") and controller.get("campaign").get("storage_error"):
+		story = false
 	_stop_all()
 	if victory:
 		_ending = create_tween()
 		_ending.tween_interval(0.4)
 		_ending.tween_callback(_effect.bind(preload("res://audio/dispatch/stamp.ogg")))
 		_ending.tween_interval(0.25)
-		_ending.tween_callback(_dispatch.bind("victory", Priority.OUTCOME))
+		if story:
+			_ending.tween_callback(_speak.bind(_context_path("story_victory"), Priority.OUTCOME, true))
+		else:
+			_ending.tween_callback(_dispatch.bind("victory", Priority.OUTCOME))
 	else:
 		_effect(preload("res://audio/dispatch/cutoff.ogg"))
 		if defeat:
 			_ending = create_tween()
 			_ending.tween_interval(0.35)
-			_ending.tween_callback(_dispatch.bind("defeat", Priority.OUTCOME))
+			_ending.tween_callback(_speak.bind(_context_path("retry"), Priority.OUTCOME, true))
 
 
 func _stop_all() -> void:
@@ -463,6 +572,10 @@ func _stop_all() -> void:
 	_urgent = false
 	_pending = ""
 	_briefing_queue.clear()
+	_briefing_index = 0
+	_last_clear_index = 0
+	_context_seen.clear()
+	_previewing = false
 	_set_caption("")
 	_next_b.clear()
 	_voice.stop()

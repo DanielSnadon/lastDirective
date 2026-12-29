@@ -46,6 +46,74 @@ func press(key: String) -> void:
 		mouse.button_index = MOUSE_BUTTON_LEFT
 		root.push_input(mouse,true)
 
+func build_bonus_fixture(id: String) -> void:
+	var mission := game.campaign.mission(id)
+	var count := 0
+	match mission.get("bonus",""):
+		"developed","paths": count = 2
+		"working": count = 3
+		"master": count = 1
+	if count == 0:
+		return
+	check(game.campaign_bonus_progress(id) == 0,"side quest is not granted on launch " + id)
+	game.money = 3000
+	var slots: Array = game.SLOTS[game.map_id].keys()
+	for i: int in count:
+		game.selected = slots[i]
+		game.issue("build","mg_nest")
+		if mission.bonus != "working":
+			game.issue("upgrade","")
+			game.choose_branch(slots[i],"power" if i == 0 else "speed")
+			if mission.bonus == "master":
+				game.issue("upgrade","")
+	check(game.campaign_bonus_progress(id) == mission.goal,"actual tower-derived objective " + id)
+	var first: Node = game.towers[slots[0]]
+	var previous: Variant = first.integrity
+	first.integrity = 0
+	check(game.campaign_bonus_progress(id) == mission.goal-1,"broken tower not counted in side objective " + id)
+	first.integrity = previous
+
+func check_map_node_layout() -> void:
+	var boxes: Array[Rect2] = []
+	for data: Dictionary in Campaign.STORY:
+		if not game.SLOTS.has(data.map):
+			continue
+		var b: Button = game.buttons["mission_"+data.id]
+		check(b.visible,"visible campaign node " + data.id)
+		var box := b.get_global_rect()
+		for previous: Rect2 in boxes:
+			check(not box.intersects(previous),"campaign map buttons do not overlap " + data.id)
+		boxes.append(box)
+
+func legacy_save_fixture(all_maps: Dictionary) -> void:
+	# Written exactly like the old v1 ten-mission config, with no side-branch keys.
+	var legacy_config := ConfigFile.new()
+	legacy_config.set_value("campaign","version",1)
+	legacy_config.set_value("campaign","selected","summit")
+	legacy_config.set_value("campaign","training_completed",true)
+	for i: int in 10:
+		var id: String = Campaign.STORY[i].id
+		legacy_config.set_value(id,"done",true)
+		legacy_config.set_value(id,"bonus",i % 2 == 0)
+		legacy_config.set_value(id,"attempts",i+2)
+	check(legacy_config.save(Campaign.SAVE_PATH) == OK,"old save fixture")
+	var old := Campaign.new()
+	old.load_progress(all_maps)
+	check(old.cleared_count(all_maps) == 10 and old.selected == "summit" and old.training_completed,"all original completions, selection and training preserved")
+	for i: int in 10:
+		var id: String = Campaign.STORY[i].id
+		check(old.completed(id) and old.unlocked(id,all_maps) and old.bonus_earned(id) == (i%2 == 0) and old.records[id].attempts == i+2,"old mission unchanged "+id)
+	check(old.unlocked("letters",all_maps) and not old.unlocked("signal",all_maps) and not old.unlocked("dawn",all_maps),"new branch opens without relocking old missions")
+	old.record_result("letters",true,0,all_maps)
+	check(old.completed("letters") and not old.bonus_earned("letters") and old.unlocked("signal",all_maps),"bonus optional; new step unlocked")
+	old.record_result("letters",false,2,all_maps)
+	check(old.completed("letters") and not old.bonus_earned("letters"),"replaying a loss preserves old completion")
+	old.record_result("letters",true,2,all_maps)
+	check(old.bonus_earned("letters") and old.records.letters.attempts == 3,"bonus earnable on replay")
+	var again := Campaign.new()
+	again.load_progress(all_maps)
+	check(again.cleared_count(all_maps) == 11 and again.bonus_earned("letters") and again.records.letters.attempts == 3 and again.completed("summit"),"new branch saved alongside old progress")
+
 func run() -> void:
 	shadow_file(Campaign.SAVE_PATH)
 	shadow_file("user://ui.cfg")
@@ -58,6 +126,7 @@ func run() -> void:
 	check(game.menu_page == "home" and game.buttons.mhome_campaign.visible,"home")
 	press("mhome_campaign")
 	check(game.menu_page == "campaign" and game.buttons.mission_relay.visible,"interactive story map")
+	check_map_node_layout()
 	check(game.campaign.unlocked("relay",game.SLOTS),"first chapter available")
 	press("mission_dock")
 	check(game.campaign.selected == "dock" and game.buttons.campaign_silent.disabled,"locked mission inspect, launch disabled")
@@ -69,6 +138,7 @@ func run() -> void:
 	check(not game.in_menu and game.active_mission == "relay" and game.map_id == "river" and not game.duel_enabled,"first mission launched")
 	game.finish(false)
 	check(not game.campaign.completed("relay") and not game.campaign.unlocked("dock",game.SLOTS),"failed mission does not unlock")
+	check(game.campaign_after.contains("Передохнём"),"friendly failure after-scene")
 	game.open_menu()
 	check(game.menu_page == "campaign","return to story map")
 	press("campaign_silent")
@@ -81,8 +151,14 @@ func run() -> void:
 	game.tick(1.0/60)
 	check(game.ended and game.campaign.completed("relay") and game.campaign.bonus_earned("relay"),"victory + optional objective recorded")
 	check(game.campaign.unlocked("dock",game.SLOTS) and game.campaign.unlocked("gorge",game.SLOTS),"both branch nodes unlocked")
+	check(game.campaign_after == game.campaign.mission("relay").after and game.campaign_unlocks.contains("Письмо с причала"),"victory narrative and newly opened routes")
 	check(not game.campaign.unlocked("reed",game.SLOTS),"later convergence remains closed")
 	game.open_menu()
+	check(game.buttons.campaign_report.visible and game.campaign_report_visible,"completed mission report accessible")
+	press("campaign_report")
+	check(not game.campaign_report_visible,"report toggle to briefing")
+	press("campaign_report")
+	check(game.campaign_report_visible,"report toggle back")
 	press("mission_dock")
 	press("campaign_silent")
 	check(game.map_id == "port" and game.duel_enabled and game.rival != null and game.active_mission == "dock","NPC duel launches the existing game mode")
@@ -140,14 +216,19 @@ func run() -> void:
 			check(game.campaign.unlocked(data.id,game.SLOTS),"integrated gate "+data.id)
 			game.choose_mode(false)
 			check(game.map_id == data.map and game.duel_enabled == data.duel and game.wave.limit == data.waves,"integrated mission "+data.id)
+			if data.get("side",false):
+				build_bonus_fixture(data.id)
 			game.wave.index = game.wave.limit
 			game.wave.active = true
 			game.enter_phase("last_directive")
 			game.directive_pending = true
 			game.tick(1.0/60)
 			check(game.ended and game.campaign.completed(data.id),"integrated victory "+data.id)
+			check(game.campaign_after == data.after,"mission-specific outcome "+data.id)
+			if data.get("side",false):
+				check(game.campaign.bonus_earned(data.id),"side objective persisted "+data.id)
 			game.open_menu()
-		check(game.campaign.cleared_count(game.SLOTS) == 10,"integrated campaign finished")
+		check(game.campaign.cleared_count(game.SLOTS) == Campaign.STORY.size(),"integrated campaign finished")
 		game.queue_free()
 		await process_frame
 	var all_story := Campaign.new()
@@ -155,7 +236,8 @@ func run() -> void:
 	for data: Dictionary in Campaign.STORY:
 		check(all_story.unlocked(data.id,all_maps),"story gate " + data.id)
 		all_story.record_result(data.id,true,data.goal,all_maps)
-	check(all_story.cleared_count(all_maps) == 10 and all_story.bonus_earned("summit"),"ten chapter progression")
+	check(all_story.cleared_count(all_maps) == Campaign.STORY.size() and all_story.bonus_earned("summit") and all_story.bonus_earned("dawn"),"fourteen mission progression")
+	legacy_save_fixture(all_maps)
 	restore_files()
 	await create_timer(0.5).timeout
 	print("Campaign failures: ",failures)

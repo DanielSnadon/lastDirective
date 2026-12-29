@@ -3,20 +3,21 @@ extends RefCounted
 ## No command is inferred from arbitrary substrings: match an entire clause
 ## (or a full segmentation into clauses), then dispatch only canonical game IDs.
 
-const FILLERS := ["ну","давай","давайте","пожалуйста","короче","значит","так","вот","э","эм","ээ","эээ","мм","ка","сейчас","ладно","окей","хорошо","типа","блин","наверное","сначала","сразу","побыстрее","поскорее","можешь","можете","попробуй","попробуйте","еще","подожди","секунду","секундочку","погоди","слушай","слушайте","бро","чувак","внимание","прямо","теперь","да","быстро","аккуратно"]
-const BREAKS := ["и","а","потом","затем","далее","следом","дальше","плюс","|"]
-const NEGATIVE := ["не","нет","нельзя","никогда","без","если","ли","вместо","почему","зачем","сказал","сказали","сказала","сказать","говорил","говорила","говорит","думал","думала","расскажи","представь","например","допустим","цитирую","опиши","объясни","написал","написала","написано","просил","просила","просили","спросил","спросила","спросили","прочитал","прочитала","слышал","слышала","услышал","услышала"]
+const FILLERS := ["ну","давай","давайте","пожалуйста","короче","значит","так","вот","э","эм","ээ","эээ","мм","ка","сейчас","ладно","окей","хорошо","типа","блин","наверное","сначала","сразу","побыстрее","поскорее","можешь","можете","попробуй","попробуйте","еще","подожди","секунду","секундочку","погоди","слушай","слушайте","бро","чувак","внимание","прямо","теперь","да","быстро","аккуратно","ага","угу","алло","ите","таки","ж","же","вообще","буквально","реально","впрямую","прошу","нужно","надо","срочно","немножко","такую","такой","такое","чуток","капельку","сделаем","пожалуй","хотелось","позволь","позвольте"]
+const BREAKS := ["и","а","потом","затем","далее","следом","дальше","плюс","заодно","попутно","вдобавок","|"]
+const NEGATIVE := ["не","нет","нельзя","никогда","без","если","ли","вместо","почему","зачем","сказал","сказали","сказала","сказать","говорил","говорила","говорит","думал","думала","расскажи","представь","например","допустим","цитирую","опиши","объясни","написал","написала","написано","говорили","говорить","обсуждали","цитата","перескажи","упомянул","упомянула","упоминали","прочти","прочитайте","гипотетически","условно","вообрази","предположим","альтернатива","альтернативно","показывал","показывала","приведи","перечисли","как","кто","когда","куда","или","либо","просил","просила","просили","спросил","спросила","спросили","прочитал","прочитала","слышал","слышала","услышал","услышала"]
 const EXCLUSIVE := ["снеси","снести","демонтируй","демонтировать","убери","подтверждаю","подтвердить","отмена","снос","сноса"]
 const BUILD_VERBS := {
 	"поставь":"build","построй":"build","ставь":"build","установи":"build",
-	"поставить":"build","построить":"build","ставим":"build","строим":"build","строй":"build","строить":"build","построим":"build","добавь":"build","установить":"build","размести":"build",
-	"вызови":"ability","дай":"ability","накрой":"ability","нанеси":"ability","вызвать":"ability","используй":"ability","применить":"ability","примени":"ability","вызов":"ability",
+	"поставить":"build","построить":"build","ставим":"build","строим":"build","строй":"build","стройте":"build","возведи":"build","сооруди":"build","создай":"build","поставим":"build","установим":"build","выставь":"build","расставь":"build","строить":"build","построим":"build","добавь":"build","установить":"build","размести":"build",
+	"вызови":"ability","дай":"ability","накрой":"ability","нанеси":"ability","вызвать":"ability","используй":"ability","применить":"ability","примени":"ability","задействуй":"ability","запусти способность":"ability","вызов":"ability",
 }
 const TARGET_VERBS := {
-	"прокачай":"upgrade","усиль":"upgrade","улучши":"upgrade","улучшить":"upgrade","усилить":"upgrade","прокачать":"upgrade","улучшим":"upgrade","прокачиваем":"upgrade","усилим":"upgrade",
-	"активируй":"skill","активируй навык":"skill","включи навык":"skill","включи спецрежим":"skill","спецрежим":"skill","навык":"skill","прожми навык":"skill","используй навык":"skill","включи умение":"skill","активируй умение":"skill",
-	"выбери":"select","выбрать":"select","выбери башню":"select",
-	"смени цель":"target","сменить цель":"target",
+	"прокачай":"upgrade","усиль":"upgrade","улучши":"upgrade","улучшить":"upgrade","усилить":"upgrade","прокачать":"upgrade","улучшим":"upgrade","прокачиваем":"upgrade","усилим":"upgrade","улучшаем":"upgrade","повысить уровень":"upgrade","повысь уровень":"upgrade","подними уровень":"upgrade","добавь уровень":"upgrade","сделай улучшение":"upgrade","сделай апгрейд":"upgrade","апгрейд":"upgrade","апгрейдни":"upgrade","обнови":"upgrade","обновить":"upgrade",
+	"почини":"repair","починить":"repair","ремонт":"repair","подлатай":"repair","отремонтируй":"repair","восстанови":"repair","восстановить":"repair","восстанавливай":"repair",
+	"активируй":"skill","активируй навык":"skill","включи навык":"skill","включи спецрежим":"skill","спецрежим":"skill","навык":"skill","прожми навык":"skill","используй навык":"skill","включи умение":"skill","активируй умение":"skill","включи способность":"skill","активируй способность":"skill","активировать способность":"skill","активировать навык":"skill","прожми умение":"skill","используй умение":"skill","примени навык":"skill","примени умение":"skill","применить навык":"skill","применить умение":"skill","используй особый навык":"skill","включи особую способность":"skill","способность башни":"skill","спец способность":"skill","суперспособность":"skill","включи суперспособность":"skill","активируй суперспособность":"skill",
+	"выбери":"select","выбрать":"select","выбери башню":"select","выдели":"select","выдели башню":"select","выдели позицию":"select","выбери позицию":"select","покажи позицию":"select","переключись":"select",
+	"смени цель":"target","сменить цель":"target","переключи цель":"target","смени приоритет":"target","сменить приоритет":"target","переключи приоритет":"target","переключи режим цели":"target",
 	"мощность":"branch_power","мощь":"branch_power","выбери мощность":"branch_power","выбери мощь":"branch_power","ветка мощи":"branch_power","выбери ветку мощь":"branch_power","выбери ветку мощность":"branch_power","выбери ветку мощности":"branch_power","путь мощи":"branch_power","путь мощности":"branch_power",
 	"путь импульс":"branch_power","путь метеор":"branch_power","путь призма":"branch_power","путь титан":"branch_power","путь маяк":"branch_power","путь молния":"branch_power","путь фокус":"branch_power",
 	"скорострельность":"branch_speed","выбери скорострельность":"branch_speed","темп":"branch_speed","выбери темп":"branch_speed","ветка темпа":"branch_speed","выбери ветку темпа":"branch_speed","выбери ветку темп":"branch_speed","путь темпа":"branch_speed",
@@ -24,12 +25,12 @@ const TARGET_VERBS := {
 }
 const OBJECT_ALIASES := {
 	"элитка":"aa_gun","элитку":"aa_gun","ракетка":"aa_gun","ракетку":"aa_gun",
-	"зенит":"aa_gun","зенитную":"aa_gun","зенитная":"aa_gun","зенитную установку":"aa_gun","зенитную башню":"aa_gun",
-	"пулеметку":"mg_nest","пулеметную башню":"mg_nest","пулеметчик":"mg_nest","пулеметчика":"mg_nest",
-	"минометчик":"mortar","минометчика":"mortar","минометную башню":"mortar",
-	"противотанковая пушка":"at_gun","противотанковая":"at_gun","противотанковую":"at_gun",
-	"радиолокатор":"radar_tower","радиолокационную башню":"radar_tower","катушку":"tesla","катушка":"tesla",
-	"снайперку":"sniper","снайперка":"sniper","снайперскую":"sniper"
+	"зенит":"aa_gun","зенитную":"aa_gun","зенитная":"aa_gun","зенитную установку":"aa_gun","зенитную башню":"aa_gun","зенитная установка":"aa_gun","зенитная башня":"aa_gun","зенитную турель":"aa_gun","зенитный расчет":"aa_gun","башню пво":"aa_gun","пвошку":"aa_gun","пвошка":"aa_gun","зениточка":"aa_gun","зениточку":"aa_gun",
+	"пулеметку":"mg_nest","пулеметную башню":"mg_nest","пулеметчик":"mg_nest","пулеметчика":"mg_nest","пулеметное укрепление":"mg_nest","пулеметную турель":"mg_nest","пулеметную позицию":"mg_nest","пулеметную точку":"mg_nest",
+	"минометчик":"mortar","минометчика":"mortar","минометную башню":"mortar","минометную установку":"mortar","минометную позицию":"mortar",
+	"противотанковая пушка":"at_gun","противотанковая":"at_gun","противотанковую":"at_gun","башню с пушкой":"at_gun","пушечную башню":"at_gun","пушечную турель":"at_gun","противотанковое орудие":"at_gun",
+	"радиолокатор":"radar_tower","радиолокационную башню":"radar_tower","катушку":"tesla","катушка":"tesla","радарную башню":"radar_tower","башню радара":"radar_tower","радарную установку":"radar_tower","катушка теслы":"tesla","теслу башню":"tesla","тесла башню":"tesla","электробашню":"tesla",
+	"снайперку":"sniper","снайперка":"sniper","снайперскую":"sniper","башню снайпера":"sniper","снайперскую позицию":"sniper","снайперскую вышку":"sniper"
 }
 const ABILITY_ALIASES := {"авиа":"airstrike","авианалет":"airstrike","артобстрел":"artillery","электроимпульс":"emp_flare"}
 const EXTRA_TACTICS := {
@@ -38,10 +39,33 @@ const EXTRA_TACTICS := {
 	"покажи помощь":["help",""],"что можно сказать":["help",""],"закрой помощь":["close_help",""],"закрыть справку":["close_help",""],
 	"карта противника":["rival_map","show"],"покажи карту противника":["rival_map","show"],"покажи карту врага":["rival_map","show"],"карта врага":["rival_map","show"],"карту врага":["rival_map","show"],"моя карта":["rival_map","hide"],"покажи мою карту":["rival_map","hide"],"своя карта":["rival_map","hide"],"на свою карту":["rival_map","hide"],"переключи карту":["rival_map","toggle"],
 	"приказы противнику":["orders_tab","show"],"открой приказы":["orders_tab","show"],"открой вкладку приказов":["orders_tab","show"],"открой вкладку отправки":["orders_tab","show"],"закрой приказы":["orders_tab","hide"],"закрой вкладку приказов":["orders_tab","hide"],"переключи приказы":["orders_tab","toggle"],
+	"ускорь игру":["speed","2"],"ускорить игру":["speed","2"],"сделай быстрее":["speed","2"],"ускорь время":["speed","2"],"включи двойную скорость":["speed","2"],"скорость два икс":["speed","2"],"скорость 2":["speed","2"],"скорость х2":["speed","2"],"скорость x2":["speed","2"],"скорость вдвое":["speed","2"],
+	"замедли игру":["speed","1"],"обычный темп":["speed","1"],"нормальный темп":["speed","1"],"обычный режим скорости":["speed","1"],"верни обычную скорость":["speed","1"],"одинарная скорость":["speed","1"],"скорость один икс":["speed","1"],"скорость 1":["speed","1"],"скорость х1":["speed","1"],"скорость x1":["speed","1"],
+	"поставь игру на паузу":["pause",""],"останови время":["pause",""],"остановить игру":["pause",""],"поставить на паузу":["pause",""],"приостанови игру":["pause",""],"стоп игра":["pause",""],"пауза на секунду":["pause",""],
+	"возобнови игру":["resume",""],"продолжай игру":["resume",""],"снимай паузу":["resume",""],"убрать паузу":["resume",""],"вернись к игре":["resume",""],"возобновить игру":["resume",""],
+	"открой помощь":["help",""],"открой справку":["help",""],"покажи справку":["help",""],"список команд":["help",""],"что говорить":["help",""],"какие есть команды":["help",""],"что сказать":["help",""],"закрой справку":["close_help",""],"сверни справку":["close_help",""],
+	"карта ии":["rival_map","show"],"карта оппонента":["rival_map","show"],"карта соперника":["rival_map","show"],"покажи карту ии":["rival_map","show"],"покажи карту оппонента":["rival_map","show"],"покажи карту соперника":["rival_map","show"],"открой карту ии":["rival_map","show"],"открой карту противника":["rival_map","show"],"открой карту соперника":["rival_map","show"],"посмотреть карту врага":["rival_map","show"],"покажи поле соперника":["rival_map","show"],
+	"на мою карту":["rival_map","hide"],"верни мою карту":["rival_map","hide"],"вернись на свою карту":["rival_map","hide"],"вернись на мою карту":["rival_map","hide"],"вернись к моей карте":["rival_map","hide"],"вернись к своей карте":["rival_map","hide"],"покажи свою карту":["rival_map","hide"],"закрой карту ии":["rival_map","hide"],"закрой карту противника":["rival_map","hide"],"переключить карту":["rival_map","toggle"],"сменить карту":["rival_map","toggle"],"поменяй карту":["rival_map","toggle"],
+	"отряды":["orders_tab","show"],"список отрядов":["orders_tab","show"],"открой отряды":["orders_tab","show"],"покажи отряды":["orders_tab","show"],"открой список отрядов":["orders_tab","show"],"покажи список отрядов":["orders_tab","show"],"вкладка отрядов":["orders_tab","show"],"открой вкладку отрядов":["orders_tab","show"],"к башням":["orders_tab","hide"],"назад к башням":["orders_tab","hide"],"вернись к башням":["orders_tab","hide"],"вернись к управлению башнями":["orders_tab","hide"],"закрой отряды":["orders_tab","hide"],"закрой список отрядов":["orders_tab","hide"],"закрой вкладку отрядов":["orders_tab","hide"],
+	"перезапусти бой":["restart",""],"перезапусти партию":["restart",""],"начать игру заново":["restart",""],"вернись в меню":["menu",""],"выйди в меню":["menu",""],"назад в меню":["menu",""],"выход в меню":["menu",""],"главное меню":["menu",""],
 }
-const WAVES := ["начни волну","начнем волну","начинаем волну","запускай волну","запусти волну","пускай волну","пускай следующую волну","давай следующую","следующую волну","следующая","следующую","новая волна","начни бой","запускаем волну","поехали","запускай","стартуй","начинай"]
-const PREPS := ["на","у","к","около","возле","в"]
-const UNIT_FORMS := {"пехоту":"I","пехота":"I","пехотинцев":"I","бтр":"B","дрон":"D","дрона":"D","танк":"T"}
+const WAVES := ["начни волну","начнем волну","начинаем волну","запускай волну","запусти волну","пускай волну","пускай следующую волну","давай следующую","следующую волну","следующая","следующую","новая волна","начни бой","запускаем волну","поехали","запускай","стартуй","начинай","погнали","погнали следующую","погнали волну","давай волну","давай начнем","начнем следующую волну","запусти следующую волну","запускай следующую волну","начинай следующую волну","пускай следующую","дай следующую волну","вперед следующая волна","следующий раунд","начни раунд","запусти раунд","начинай раунд","начнем раунд","старт раунда","старт волны","новый раунд","начнем следующий раунд","запусти следующий раунд","пора начинать волну","пора запускать волну","нажми старт"]
+const PREPS := ["на","у","к","около","возле","в","под","над","за"]
+const UNIT_FORMS := {"пехоту":"I","пехота":"I","пехотинцев":"I","пехотинца":"I","отряд пехоты":"I","бтр":"B","бэтээр":"B","бетеэр":"B","бронетранспортер":"B","броневик":"B","дрон":"D","дрона":"D","танк":"T"}
+const SEND_VERBS := ["отправь","отправить","пошли","посылай","пошлем","отправим","отправляй","пошлите","пусти","запусти","выпусти","отправить отряд"]
+const PLACE_ALIASES := {
+	"river":{"мостик":"bridge","мостика":"bridge","мостике":"bridge","мостику":"bridge","старая мельница":"mill","старой мельницы":"mill","старой мельнице":"mill","вышка на холме":"hill","холмик":"hill","холмике":"hill","холмика":"hill","складик":"depot","складике":"depot","складика":"depot","складику":"depot","депо":"depot","вход":"gate","входе":"gate","входа":"gate","выход":"gate","выхода":"gate","выезде":"gate","выезд":"gate","выезда":"gate"},
+	"port":{"причальчик":"pier","причальчике":"pier","причальчика":"pier","пирсик":"pier","пирсике":"pier","старый ангар":"hangar","старом ангаре":"hangar","старого ангара":"hangar","маячок":"beacon","маячке":"beacon","маячка":"beacon","башня маяка":"beacon","портовый кран":"crane","портового крана":"crane","портовом кране":"crane","доковый склад":"dock","докового склада":"dock","доковом складе":"dock","крепость":"fort","крепости":"fort","крепостью":"fort"}
+}
+const NAMED_BRANCHES := {
+	"импульс":"branch_power","импульса":"branch_power","метеор":"branch_power","метеора":"branch_power","призма":"branch_power","призму":"branch_power","призмы":"branch_power","титан":"branch_power","титана":"branch_power","маяк":"branch_power","маяка":"branch_power","молния":"branch_power","молнию":"branch_power","молнии":"branch_power","фокус":"branch_power","фокуса":"branch_power",
+	"шквал":"branch_speed","шквала":"branch_speed","иней":"branch_speed","инея":"branch_speed","рой":"branch_speed","роя":"branch_speed","купол":"branch_speed","купола":"branch_speed","полюс":"branch_speed","полюса":"branch_speed","эхо":"branch_speed",
+	"мощь":"branch_power","мощи":"branch_power","мощность":"branch_power","мощности":"branch_power","силу":"branch_power","сила":"branch_power","силы":"branch_power","урон":"branch_power","урона":"branch_power","на урон":"branch_power",
+	"темп":"branch_speed","темпа":"branch_speed","скорость":"branch_speed","скорости":"branch_speed","на скорость":"branch_speed","охват":"branch_speed","охвата":"branch_speed"
+}
+const BRANCH_PREFIXES := ["путь ","ветка ","ветку ","специализацию ","выбери путь ","выбери ветку ","выбери специализацию ","возьми путь ","возьми ветку "]
+const EXPLICIT_ANCHORS := ["поставь","построй","ставь","установи","строй","добавь","размести","возведи","сооруди","создай","выставь","расставь","вызови","дай","накрой","нанеси","примени","используй","улучши","усиль","прокачай","апгрейдни","повысь","подними","активируй","включи","выбери","выдели","смени","отправь","пошли","начни","запусти","начинай","покажи","закрой","открой","верни","вернись","останови","возобнови","продолжи","переключи","замедли","ускорь"]
+
 const LABELS := {
 	"bridge":"мост","mill":"мельница","ford":"брод","hill":"высота","depot":"склад","gate":"ворота",
 	"pier":"причал","hangar":"ангар","beacon":"маяк","crane":"кран","dock":"док","fort":"форт",
@@ -82,6 +106,10 @@ func interpret(raw: String, map_id: String, allow_short: bool = false) -> Array[
 	if not maintenance.is_empty():
 		out.append(_maintenance(maintenance))
 		return out
+	# Exact help questions are requests for guidance, not quoted orders.
+	if whole in ["что говорить","что можно сказать","какие есть команды"]:
+		out.append(_tactic("help",""))
+		return out
 	var tokens: PackedStringArray = whole.split(" ",false)
 	if tokens.size() > 72:
 		return out
@@ -99,7 +127,10 @@ func interpret(raw: String, map_id: String, allow_short: bool = false) -> Array[
 	# Preserve punctuation and spoken connectors as possible clause boundaries.
 	var marked: String = _punct.sub(raw, " \ue000 ", true)
 	var clean: String = _p.normalize(marked)
-	clean = clean.replace("\ue000"," | ").replace("после этого"," затем ").replace("после того"," затем ")
+	clean = clean.replace("\ue000"," | ")
+	clean = " " + clean + " "
+	for form: String in ["после этого","после того","после чего","а еще","и еще","потом уже","а следом","тогда уже","и вдобавок"]:
+		clean = clean.replace(" "+form+" "," затем ")
 	var groups: Array[PackedStringArray] = []
 	var group := PackedStringArray()
 	var context := ""
@@ -151,7 +182,7 @@ func interpret(raw: String, map_id: String, allow_short: bool = false) -> Array[
 func _clean(phrase: String) -> String:
 	# Common conversational wrappers are removed, not arbitrary vocabulary.
 	var padded := " " + phrase + " "
-	for pair: Array in [[" для начала "," "],[" будь добр "," "],[" будь добра "," "],[" хочу чтобы ты "," "],[" в районе "," на "],[" рядом с "," у "],[" возле самого "," возле "],[" у самого "," у "],[" на самом "," на "],[" можешь ли "," можешь "]]:
+	for pair: Array in [[" для начала "," "],[" будь добр "," "],[" будь добра "," "],[" хочу чтобы ты "," "],[" в районе "," на "],[" рядом с "," у "],[" возле самого "," возле "],[" у самого "," у "],[" на самом "," на "],[" можешь ли "," можешь "],[" в общем то "," "],[" в общем "," "],[" в принципе "," "],[" по идее "," "],[" если можно "," "],[" можно пожалуйста "," "],[" будь любезен "," "],[" пожалуйста сделай так чтобы "," "],[" для меня "," "],[" на секундочку "," "],[" на секунду "," "],[" там же "," там "],[" на той же позиции "," там "],[" эту же башню "," эту башню "],[" ту же башню "," ту башню "],[" в том же месте "," там "],[" прямо возле "," возле "],[" рядом со "," у "],[" около самого "," около "],[" рядом с этой "," у "],[" на этой позиции "," на "],[" у этой позиции "," у "]]:
 		padded = padded.replace(pair[0],pair[1])
 	var kept := PackedStringArray()
 	for word: String in padded.split(" ",false):
@@ -204,7 +235,7 @@ func _extract_explicit(words: PackedStringArray, context: String) -> Dictionary:
 		return {}
 	for start: int in words.size():
 		var marker := words[start]
-		if marker not in ["поставь","построй","ставь","установи","строй","добавь","размести","вызови","дай","накрой","нанеси","примени","используй","улучши","усиль","прокачай","активируй","включи","выбери","смени","отправь","пошли","начни","запусти","начинай","покажи","закрой","открой"]:
+		if marker not in EXPLICIT_ANCHORS:
 			continue
 		if _orphan(words.slice(0,start)):
 			continue
@@ -223,7 +254,7 @@ func _orphan(words: PackedStringArray) -> bool:
 	# Exact vocabulary alone is not an instruction, and an orphan following
 	# a valid command often means the requested compound syntax is ambiguous.
 	for word: String in words:
-		if _p.FORMS["river"].has(word) or _p.FORMS["port"].has(word) or word in ["волна","волну","бой","старт","приказы","навык","умение","команда","команды"] or _p.FORMS["build"].has(word) or _p.FORMS["ability"].has(word) or OBJECT_ALIASES.has(word) or ABILITY_ALIASES.has(word) or BUILD_VERBS.has(word) or TARGET_VERBS.has(word):
+		if _p.FORMS["river"].has(word) or _p.FORMS["port"].has(word) or word in ["волна","волну","бой","старт","приказы","навык","умение","команда","команды","башню","башня","башни","башне","позицию","позиции","меню","справка","справку","помощь","карта","карты","карту","отряды","отрядов"] or _p.FORMS["build"].has(word) or _p.FORMS["ability"].has(word) or PLACE_ALIASES["river"].has(word) or PLACE_ALIASES["port"].has(word) or OBJECT_ALIASES.has(word) or ABILITY_ALIASES.has(word) or BUILD_VERBS.has(word) or TARGET_VERBS.has(word) or word in SEND_VERBS or UNIT_FORMS.has(word):
 			return true
 	return false
 
@@ -277,37 +308,78 @@ func _parse_single(phrase: String, context: String) -> Dictionary:
 	var repair: Dictionary = _p.maintenance(phrase,_map)
 	if repair.get("action","") == "repair":
 		return _maintenance(repair)
-	if words.size() == 2 and words[0] in ["отправь","отправить","пошли","посылай","пошлем"] and UNIT_FORMS.has(words[1]):
-		return _tactic("send",UNIT_FORMS[words[1]])
+	for end: int in range(1,mini(3,words.size())):
+		var verb := " ".join(words.slice(0,end))
+		var unit := " ".join(words.slice(end))
+		if verb in SEND_VERBS and UNIT_FORMS.has(unit):
+			return _tactic("send",UNIT_FORMS[unit])
 	var targeted := _target_order(words,context)
 	if not targeted.is_empty():
 		return targeted
+	var reverse := _reverse_target_order(words,context)
+	if not reverse.is_empty():
+		return reverse
 	return _object_order(words)
+
+
+func _reverse_target_order(words: PackedStringArray, context: String) -> Dictionary:
+	# Common Russian target-first order: «мост улучши», «её прокачай».
+	# The trailing action must be literal, never a fuzzy guess.
+	var found := {}
+	for split: int in range(1,mini(4,words.size())):
+		var action_words := words.slice(split)
+		var verb := " ".join(action_words)
+		if _named_branch(verb) == "" and _lexeme(verb,TARGET_VERBS,{},false) == "":
+			continue
+		var candidate := _target_order(action_words + words.slice(0,split),context)
+		if not candidate.is_empty():
+			found[_signature([candidate])] = candidate
+	return found.values()[0] if found.size() == 1 else {}
+
+
+func _named_branch(phrase: String) -> String:
+	for prefix: String in BRANCH_PREFIXES:
+		if phrase.begins_with(prefix):
+			return NAMED_BRANCHES.get(phrase.trim_prefix(prefix),"")
+	return ""
 
 
 func _target_order(words: PackedStringArray, context: String) -> Dictionary:
 	var found := {}
-	for end: int in range(1,mini(5,words.size())):
+	for end: int in range(1,mini(6,words.size())):
 		var verb := " ".join(words.slice(0,end))
-		var action := _lexeme(verb,TARGET_VERBS,{},true)
-		if action == "":
-			continue
-		# Fuzzy action verbs only if the target is literal (both fields must
-		# not be guessed); malformed destructive verbs are never approximated.
 		var tail := words.slice(end)
 		if tail.size() > 1 and tail[0] in ["башню","башне","башни","позицию"]:
 			tail.remove_at(0)
 		if tail.size() > 1 and tail[0] in PREPS:
 			tail.remove_at(0)
-		if tail.size() > 1 and tail[0] == "этой":
+		if tail.size() > 1 and tail[0] == "этой" and tail[1] not in ["башне","башни","позиции"]:
 			tail.remove_at(0)
 		var place := " ".join(tail)
-		var slot := context if place in ["ее","его","ту башню","эту башню","там"] else _slot(place, TARGET_VERBS.has(verb) or _is_compact_exact(verb,TARGET_VERBS))
+		if tail.size() > 3:
+			continue
+		var referent := place in ["ее","ей","его","ему","ту башню","эту башню","этой башне","той башне","этого объекта","там","эту","ту","предыдущую","последнюю"]
+		var exact_slot := context if referent else _slot(place,false)
+		# First use a literal action. Fuzz only when a literal position was
+		# found; never guess both the action and the target at once.
+		var action := _named_branch(verb)
+		if action == "":
+			action = _lexeme(verb,TARGET_VERBS,{},false)
+		var exact_verb := action != ""
+		if action == "" and exact_slot != "":
+			action = _lexeme(verb,TARGET_VERBS,{},true)
+		if action == "" or (action == "repair" and not exact_verb):
+			continue
+		var slot := exact_slot
+		if slot == "" and not referent and exact_verb and action != "repair":
+			slot = _slot(place,true)
 		if slot == "":
 			continue
 		var candidate: Dictionary
 		if action in ["upgrade","skill"]:
 			candidate = _order(action,slot,"")
+		elif action == "repair":
+			candidate = _maintenance({"action":"repair","slot_id":slot})
 		else:
 			candidate = _tactic(action,slot)
 		found[str([action,slot])] = candidate
@@ -318,7 +390,10 @@ func _object_order(original: PackedStringArray) -> Dictionary:
 	var words := original.duplicate()
 	var family := ""
 	# Explicit command verb at the start or end.
-	if words.size() > 2 and BUILD_VERBS.has(words[0]):
+	if words.size() > 3 and BUILD_VERBS.has(words[0]+" "+words[1]):
+		family = BUILD_VERBS[words[0]+" "+words[1]]
+		words = words.slice(2)
+	elif words.size() > 2 and BUILD_VERBS.has(words[0]):
 		family = BUILD_VERBS[words[0]]
 		words.remove_at(0)
 	elif words.size() > 2 and BUILD_VERBS.has(words[-1]):
@@ -373,12 +448,12 @@ func _offer(result: Dictionary, object: String, place: String, family: String, h
 
 
 func _slot(phrase: String, fuzzy: bool) -> String:
-	if phrase.is_empty() or phrase.split(" ",false).size() > 2:
+	if phrase.is_empty() or phrase.split(" ",false).size() > 3:
 		return ""
 	var other := "port" if _map == "river" else "river"
-	if _lexeme(phrase,_p.FORMS[other],{},false) != "":
+	if _lexeme(phrase,_p.FORMS[other],PLACE_ALIASES[other],false) != "":
 		return ""
-	return _lexeme(phrase,_p.FORMS[_map],{},fuzzy)
+	return _lexeme(phrase,_p.FORMS[_map],PLACE_ALIASES[_map],fuzzy)
 
 
 func _is_compact_exact(value: String, dictionary: Dictionary) -> bool:
@@ -465,3 +540,45 @@ func _maintenance(request: Dictionary) -> Dictionary:
 	if request.slot_id != "":
 		label += " · " + LABELS.get(request.slot_id,request.slot_id)
 	return {"kind":"maintenance","action":request.action,"arg":request.slot_id,"slot":request.slot_id,"label":label}
+
+func incomplete_prefix(raw: String, map_id: String) -> String:
+	_map = _p.vocabulary(map_id)
+	if _map not in ["river","port"] or raw.length() > 100:
+		return ""
+	var normalized: String = _p.normalize(raw)
+	for word: String in normalized.split(" ",false):
+		if word in NEGATIVE or word in EXCLUSIVE or word in BREAKS:
+			return ""
+	var phrase := _clean(normalized)
+	var words := phrase.split(" ",false)
+	if words.is_empty() or words.size() > 6:
+		return ""
+	if words[-1] in PREPS:
+		words.remove_at(words.size()-1)
+	phrase = " ".join(words)
+	if phrase in ["улучши","усиль","прокачай","повысь уровень","подними уровень","включи навык","активируй навык","активируй способность","выбери позицию","почини","восстанови"] or (phrase.begins_with("выбери ветку ") and _named_branch(phrase) != ""):
+		return phrase
+	for end: int in range(1,mini(3,words.size())):
+		var verb := " ".join(words.slice(0,end))
+		if not BUILD_VERBS.has(verb):
+			continue
+		var kind: String = BUILD_VERBS[verb]
+		var object := " ".join(words.slice(end))
+		if _lexeme(object,_p.FORMS[kind],OBJECT_ALIASES if kind == "build" else ABILITY_ALIASES,false) != "":
+			return phrase
+	return ""
+
+
+func continuation_place(raw: String, map_id: String) -> String:
+	_map = _p.vocabulary(map_id)
+	if _map not in ["river","port"] or raw.length() > 60:
+		return ""
+	var normalized: String = _p.normalize(raw)
+	for word: String in normalized.split(" ",false):
+		if word in NEGATIVE or word in EXCLUSIVE or word in BREAKS:
+			return ""
+	var words := _clean(normalized).split(" ",false)
+	if words.size() > 1 and words[0] in PREPS:
+		words.remove_at(0)
+	var place := " ".join(words)
+	return place if _slot(place,false) != "" else ""

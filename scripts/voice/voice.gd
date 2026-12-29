@@ -29,6 +29,10 @@ var _generation := 0
 var _level := 0.0
 var last_interpretation := ""
 var _last_discarded := 0
+const CONTINUATION_MS := 2500
+var _pending_prefix := ""
+var _pending_epoch := -1
+var _pending_until := 0
 var _bus := ""
 var _capture: AudioEffectCapture
 const LocalVosk := preload("local_vosk.gd")
@@ -303,6 +307,7 @@ func _on_finale_phase_changed(phase: String) -> void:
 
 
 func _clear_input() -> void:
+	_clear_continuation()
 	if _field:
 		_field.clear()
 	_generation += 1
@@ -324,6 +329,12 @@ func submit_text(phrase: String) -> void:
 	_dispatch(phrase, false)
 
 
+func _clear_continuation() -> void:
+	_pending_prefix = ""
+	_pending_epoch = -1
+	_pending_until = 0
+
+
 func _publish_interpretation(value: String) -> void:
 	last_interpretation = value
 	interpretation_changed.emit(value)
@@ -336,6 +347,7 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	# Keep the special endgame window exact and isolated. Never extract the
 	# decisive phrase from unrelated speech or a compound instruction.
 	if _phase == "last_directive":
+		_clear_continuation()
 		if raw.length() <= 450 and phrase in _parser.DIRECTIVES:
 			_publish_interpretation("Распознано: финальная директива")
 			last_directive_requested.emit()
@@ -347,14 +359,32 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	if combat and spoken and raw.length() <= 450:
 		var count := _parser.rally_count(phrase)
 		if count > 0:
+			_clear_continuation()
 			_publish_interpretation("Распознано: поддержка ×%d" % count)
 			for i: int in range(count):
 				rally_called.emit()
 			return
 
 	var actions: Array[Dictionary] = _parser.parse_utterance(raw,_map,combat)
+	# If Vosk finalizes an obvious command before the position is spoken,
+	# keep a short-lived explicit prefix. It never executes by itself.
+	var joined := false
+	if spoken and actions.is_empty() and not _pending_prefix.is_empty() and _pending_epoch == _generation and Time.get_ticks_msec() <= _pending_until:
+		var place := _parser.continuation_place(raw,_map)
+		if place != "":
+			var combined: Array[Dictionary] = _parser.parse_utterance(_pending_prefix+" на "+place,_map,combat)
+			if combined.size() == 1:
+				actions = combined
+				joined = true
+	_clear_continuation()
 	if actions.is_empty():
-		_publish_interpretation("Не понял · уточните действие и позицию")
+		if spoken:
+			var prefix := _parser.incomplete_prefix(raw,_map)
+			if prefix != "":
+				_pending_prefix = prefix
+				_pending_epoch = _generation
+				_pending_until = Time.get_ticks_msec() + CONTINUATION_MS
+		_publish_interpretation("Распознал начало · назовите позицию" if not _pending_prefix.is_empty() else "Не понял · уточните действие и позицию")
 		var empty := {"action":"none","target":"","tower_type":"","ability_name":""}
 		if spoken:
 			command_parsed.emit(empty)
@@ -390,6 +420,8 @@ func _dispatch(raw: String, spoken: bool) -> void:
 					command_parsed.emit(command)
 	if not _menu and (epoch == _generation or not labels.is_empty()):
 		var report := ("Распознано (%d): " % labels.size()) + " → ".join(labels)
+		if joined:
+			report += " · из двух фраз"
 		if _parser.skipped_fragments > 0:
 			report += " · пропущено %d" % _parser.skipped_fragments
 		if labels.size() < actions.size():
@@ -398,6 +430,9 @@ func _dispatch(raw: String, spoken: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _pending_prefix.is_empty() and (_pending_epoch != _generation or Time.get_ticks_msec() > _pending_until):
+		_clear_continuation()
+		_publish_interpretation("Позиция не названа · повторите приказ")
 	if _allowed and _mic and Time.get_ticks_msec() >= _next_check:
 		_next_check = Time.get_ticks_msec() + 1000
 		if not AudioServer.get_input_device_list().has(_preferred) or (_preferred != "Default" and AudioServer.input_device != _preferred):
@@ -432,6 +467,7 @@ func _exit_tree() -> void:
 
 
 func _stop_voice() -> void:
+	_clear_continuation()
 	_session += 1
 	_allowed = false
 	_generation += 1

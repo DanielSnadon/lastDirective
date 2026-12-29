@@ -3,6 +3,12 @@ extends Node2D
 signal enemy_shot(origin: Vector2, target: Vector2)
 signal menu_opened()
 const FINAL_WAVE := 12
+const Difficulty := preload("difficulty.gd")
+# Difficulty selection is persisted by the UI. The active copy is fixed until
+# the next reset, including when leaving or restarting a practice session.
+var difficulty_id := "standard"
+var active_difficulty_id := "standard"
+var difficulty_profile: Dictionary = Difficulty.profile("standard")
 var duel_enabled := false
 var rival: Variant = null
 signal voice_mode_requested(enabled: bool)
@@ -104,14 +110,23 @@ func _leave_duel() -> void:
 	rival = null
 	duel_enabled = false
 
-func reset(id: String) -> void:
+func set_difficulty(id: Variant) -> bool:
+	if not Difficulty.valid(id):
+		return false
+	difficulty_id = String(id)
+	return true
+
+func reset(id: String, difficulty_override := "") -> void:
 	if not ROUTES.has(id) or not SLOTS.has(id):
 		return
+	var next_difficulty := Difficulty.normalize(difficulty_id if difficulty_override.is_empty() else difficulty_override)
+	var next_profile := Difficulty.profile(next_difficulty)
 	rival = null
 	if duel_enabled and ResourceLoader.exists("res://scripts/core/rival.gd"):
 		var script := load("res://scripts/core/rival.gd") as Script
 		rival = script.new()
 		rival.reset(WaveManager.MAP_LIMITS.get(id, FINAL_WAVE))
+		rival.money = int(next_profile.rival_money)
 	elif duel_enabled:
 		duel_enabled = false
 	cancel_sale()
@@ -132,7 +147,9 @@ func reset(id: String) -> void:
 	selected = SLOTS[id].keys()[0]
 	for key: String in ABILITIES:
 		timers[key] = 0.0
-	wave = WaveManager.new(id)
+	active_difficulty_id = next_difficulty
+	difficulty_profile = next_profile
+	wave = WaveManager.new(id,float(difficulty_profile.spawn_spacing))
 	heat = Heat.new()
 	hp = 15.0
 	phase = ""
@@ -144,7 +161,7 @@ func reset(id: String) -> void:
 	strike = ""
 	set_urgent(false)
 	heat_changed.emit(0)
-	money = 300
+	money = int(difficulty_profile.start_money)
 	ended = false
 	paused = false
 	effect = 0
@@ -218,6 +235,7 @@ func start_wave() -> void:
 
 func add_enemy(code: String) -> void:
 	var e := Enemy.new(code)
+	e.configure_difficulty(difficulty_profile.enemy_hp,difficulty_profile.enemy_speed,difficulty_profile.reward)
 	(air if e.air else ground).add_child(e)
 	units.append(e)
 
@@ -242,8 +260,8 @@ func settle() -> void:
 			e.free()
 	if wave.index < wave.limit and wave.active and units.is_empty() and wave.pending.is_empty():
 		wave.active = false
-		money += 60
-		wave.preparation = 10
+		money += int(difficulty_profile.wave_bonus)
+		wave.preparation = float(difficulty_profile.preparation)
 		wave_cleared.emit(wave.index)
 		wave_briefing.emit(wave.index + 1)
 
@@ -446,7 +464,7 @@ func attack_nearest(enemy: Enemy) -> void:
 			distance = d
 	if nearest:
 		enemy.attacked = true
-		nearest.damage(Enemy.CONTACT_DAMAGE[enemy.kind])
+		nearest.damage(maxi(1,roundi(Enemy.CONTACT_DAMAGE[enemy.kind] * float(difficulty_profile.enemy_contact))))
 		enemy_shot.emit(enemy.position,nearest.position)
 
 func cancel_sale() -> void:

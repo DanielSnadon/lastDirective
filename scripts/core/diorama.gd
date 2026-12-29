@@ -2,12 +2,17 @@ extends SubViewport
 
 const Tower := preload("tower.gd")
 const Enemy := preload("enemy.gd")
+const RegionalLighting := preload("lighting.gd")
 const MODELS := {"I":"infantry","B":"apc","T":"tank","D":"drone",
 	"S":"runner","H":"heavy","C":"shade","V":"shield","R":"spark","M":"moth","X":"colossus"}
 var primitives := "--primitives" in OS.get_cmdline_user_args()
 var camera := Camera3D.new()
 var sun := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new()
+var rim := DirectionalLight3D.new()
+var world_light := WorldEnvironment.new()
+var accent_light := OmniLight3D.new()
+var lighting := RegionalLighting.new()
 var effects_enabled := true
 var inclined := false
 var backdrop: Texture2D
@@ -20,7 +25,7 @@ func _ready() -> void:
 	size = Vector2i(1280,720)
 	transparent_bg = true
 	own_world_3d = true
-	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(stage)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -28,12 +33,26 @@ func _ready() -> void:
 	camera.position = Vector3(6.4,12,3.6)
 	camera.rotation.x = -PI/2
 	stage.add_child(camera)
-	sun.rotation_degrees = Vector3(-58,45,0)
-	sun.shadow_enabled = true
+	# One stable directional shadow source, ambient sky, opposite fill and rim.
+	# No shadow-casting point lights or costly post effects in Compatibility.
+	world_light.environment = Environment.new()
+	world_light.environment.background_mode = Environment.BG_CLEAR_COLOR
+	stage.add_child(world_light)
+	sun.shadow_enabled = not primitives
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 35.0
+	sun.shadow_bias = 0.06
+	sun.shadow_normal_bias = 0.84
+	sun.shadow_opacity = 0.65
 	stage.add_child(sun)
-	fill.rotation_degrees = Vector3(-35,-135,0)
-	fill.light_energy = 0.55
 	stage.add_child(fill)
+	stage.add_child(rim)
+	accent_light.omni_range = 1.6
+	accent_light.omni_attenuation = 1.65
+	accent_light.shadow_enabled = false
+	accent_light.visible = false
+	stage.add_child(accent_light)
+	lighting.configure("river",sun,fill,rim,world_light.environment)
 
 func instance_for(key: String) -> Node3D:
 	if primitives:
@@ -53,14 +72,26 @@ func change_map(id: String) -> void:
 	inclined = true
 	camera.rotation.x = -deg_to_rad(40)
 	camera.position = Vector3(6.4,0,3.6) + camera.basis.z * 14
-	sun.rotation_degrees = Vector3(-68,-135,0)
-	sun.light_color = Color("ffe0b0")
-	sun.light_energy = 0.88
-	fill.rotation_degrees = Vector3(-35,35,0)
-	fill.light_color = Color("b6d4ff")
-	fill.light_energy = 0.32
+	lighting.configure(id,sun,fill,rim,world_light.environment)
+	lighting.advance(0.0,effects_enabled and not primitives)
+	accent_light.visible = false
 	var path := "res://assets/art/maps/%s_backdrop.png" % id
 	backdrop = load(path) if ResourceLoader.exists(path) else null
+
+
+# Main's custom 2D draw uses these three layers. The HUD is drawn afterwards,
+# so dimming and the atmospheric palette never touch controls or text.
+func draw_ground_lighting(canvas: CanvasItem) -> void:
+	lighting.draw_ground(canvas)
+
+func draw_contact_shadows(canvas: CanvasItem, units: Array, shift: Vector2) -> void:
+	lighting.draw_shadows(canvas,units,shift)
+
+func draw_atmosphere(canvas: CanvasItem) -> void:
+	lighting.draw_air(canvas)
+
+func day_phase_label() -> String:
+	return lighting.phase_label()
 
 
 func part(parent: Node3D, size_m: Vector3, offset: Vector3, color: Color) -> void:
@@ -188,7 +219,8 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		var anchor := Node3D.new()
 		anchor.name = "VisualSlot"
 		stage.add_child(anchor,true)
-		figures[id] = {"slot":anchor, "key":"", "model":null, "head":null}
+		figures[id] = {"slot":anchor, "key":"", "model":null, "head":null,
+			"pose_phase":float(id % 19) * 0.31}
 		unit.tree_exiting.connect(forget.bind(id), CONNECT_ONE_SHOT)
 	var record: Dictionary = figures[id]
 	var slot: Node3D = record.slot
@@ -228,14 +260,54 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 	elif not turret:
 		slot.rotation.y = -angle
 
-func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0) -> void:
+func animate_enemy(e: Enemy, record: Dictionary, dt: float, enabled: bool) -> void:
+	var model: Node3D = record.model
+	if not enabled:
+		model.position.y = 0.0
+		model.rotation.x = 0.0
+		model.rotation.z = 0.0
+		return
+	if dt <= 0.0 or e.frozen > 0.0:
+		return
+	# Subtle, cosmetic movement only. The authoritative PathFollow2D position,
+	# hit circles and health never move. Reuse models; no per-frame allocation.
+	var phase: float = e.progress / (11.0 if e.base_kind == "I" else 18.0) + record.pose_phase
+	if e.air:
+		var drift: float = lighting.clock * (3.0 if e.kind == "M" else 2.4) + record.pose_phase
+		model.position.y = 0.032*sin(drift)
+		model.rotation.x = 0.095*sin(drift*0.71) if e.kind == "M" else 0.041*sin(drift)
+		model.rotation.z = 0.055*cos(drift*0.83)
+	elif e.kind == "X":
+		model.position.y = 0.034*absf(sin(phase*0.54))
+		model.rotation.x = 0.045*sin(phase*0.54)
+		model.rotation.z = 0.024*cos(phase*0.54)
+	elif e.base_kind == "I":
+		model.position.y = 0.028*absf(sin(phase*2.0))
+		model.rotation.x = 0.042*sin(phase)
+		model.rotation.z = 0.040*cos(phase)
+	else:
+		model.position.y = 0.012*absf(sin(phase*1.6))
+		model.rotation.x = 0.022*sin(phase)
+		model.rotation.z = 0.026*sin(phase*0.65)
+
+func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0, simulation_time := -1.0) -> void:
+	var dynamic_enabled := effects_enabled and not primitives
+	lighting.advance(dt,dynamic_enabled,simulation_time)
+	var spotlight: Node2D = null
+	var strength := 0.0
 	for t: Tower in towers.values():
 		sync(t,"towers/%s_%d" % [t.kind,0 if t.kind in ["sniper","tesla"] else t.profile.level],t.aim.angle(),true)
+		if dynamic_enabled and t.integrity > 0 and t.accent > strength:
+			spotlight = t
+			strength = t.accent
 	for e: Enemy in units:
 		sync(e,"enemies/" + MODELS.get(e.kind,MODELS.get(e.base_kind,"infantry")),e.facing,false)
-		if dt <= 0 or e.frozen > 0 or e.base_kind == "I":
-			continue
 		var record: Dictionary = figures[e.get_instance_id()]
+		animate_enemy(e,record,dt,dynamic_enabled)
+		if dynamic_enabled and not spotlight and e.kind == "X":
+			spotlight = e
+		if not dynamic_enabled or dt <= 0 or e.frozen > 0 or e.base_kind == "I":
+			continue
 		for rotor: Node3D in record.rotors:
 			rotor.rotate_y(dt * 30.0)
 		if record.head:
@@ -245,3 +317,12 @@ func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0) -> void:
 			if direction.length_squared() > 0.001:
 				var yaw: float = -atan2(direction.z,direction.x) - record.slot.rotation.y
 				head.rotation.y = rotate_toward(head.rotation.y,yaw,dt*2.5)
+	accent_light.visible = dynamic_enabled and is_instance_valid(spotlight)
+	if accent_light.visible:
+		accent_light.position = project_ground(spotlight.position) + Vector3(0,0.68,0)
+		if spotlight is Tower:
+			accent_light.light_color = Color("ffda98")
+			accent_light.light_energy = clampf(strength / 0.22,0.0,1.0)*0.43
+		else:
+			accent_light.light_color = Color("ffae70")
+			accent_light.light_energy = 0.19+0.08*sin(lighting.clock*2.1)

@@ -40,7 +40,7 @@ var preparation := 0.0
 var pending := ""
 var delay := 0.0
 
-func _init(map_id := "river") -> void:
+func _init(map_id := "river", spawn_spacing := 1.0) -> void:
 	limit = MAP_LIMITS.get(map_id, 12)
 	for i: int in GROUPS.size() - 1:
 		groups.append(INTRO.get(map_id, {}).get(i + 1, GROUPS[i]))
@@ -52,6 +52,10 @@ func _init(map_id := "river") -> void:
 		var boss := map_id in ["forest","station","quarry","islands","ridge"] and i == extras - 1
 		groups.append(BOSS_WAVE if boss else EXTRA[i % EXTRA.size()])
 		steps.append(0.94 if boss else maxf(0.84, 0.97 - i * 0.025))
+	# Keep the scripted finale cadence (1/39/76) identical in every mode;
+	# its difficulty still varies through enemies, income and starting funds.
+	for i: int in steps.size():
+		steps[i] *= clampf(spawn_spacing,0.7,1.4)
 	groups.append(GROUPS[-1])
 	steps.append(STEP[-1])
 

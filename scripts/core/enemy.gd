@@ -17,6 +17,7 @@ var kind: String
 var base_kind: String
 var detected := false
 var hp: int
+var max_hp: int
 var armor: int
 var speed: float
 var breach: int
@@ -36,7 +37,8 @@ func _init(code: String) -> void:
 	base_kind = BASE.get(code, code)
 	air = base_kind == "D"
 	var stats: Array = DATA[code]
-	hp = stats[0]
+	max_hp = stats[0]
+	hp = max_hp
 	armor = stats[1]
 	speed = stats[2]
 	breach = stats[3]
@@ -47,6 +49,17 @@ func _init(code: String) -> void:
 	rotates = false
 	cubic_interp = false
 	add_to_group("air" if air else "ground")
+
+# Calibrate this arcade enemy only at creation. Its health gauge uses the
+# actual cap rather than the unscaled catalogue value.
+func configure_difficulty(health_multiplier: float, speed_multiplier: float, reward_multiplier: float) -> void:
+	var stats: Array = DATA[kind]
+	max_hp = maxi(1,roundi(float(stats[0]) * health_multiplier))
+	hp = max_hp
+	shield_max = maxi(0,roundi(float(SHIELDS.get(kind,0)) * health_multiplier))
+	shield = shield_max
+	speed = float(stats[2]) * speed_multiplier
+	reward = maxi(1,roundi(float(stats[4]) * reward_multiplier))
 
 func move(dt: float) -> void:
 	var previous := position
@@ -105,4 +118,4 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font, Vector2(-6,6), kind, HORIZONTAL_ALIGNMENT_CENTER,12,16,Color.WHITE)
 
 func health_fraction() -> float:
-	return float(hp) / DATA[kind][0]
+	return float(hp) / max_hp

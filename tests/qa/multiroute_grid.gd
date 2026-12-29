@@ -24,9 +24,9 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 
 func catalog() -> void:
-	check(Battle.grid_cell("A1").is_equal_approx(Vector2(1280.0/24,720.0/14)),"uppercase coordinate origin")
-	check(Battle.grid_cell("l7").is_equal_approx(Vector2(1280.0*11.5/12,720.0*6.5/7)),"last cell center")
-	check(Battle.grid_cell("m7").x < 0 and Battle.grid_cell("a8").x < 0 and Battle.grid_cell("a01").x < 0,"invalid cell boundaries")
+	check(Battle.grid_cell("A1").is_equal_approx(Vector2(40,40)),"uppercase coordinate origin")
+	check(Battle.grid_cell("p9").is_equal_approx(Vector2(1240,680)),"last cell center")
+	check(Battle.grid_cell("q7").x < 0 and Battle.grid_cell("a10").x < 0 and Battle.grid_cell("a01").x < 0,"invalid cell boundaries")
 	check(Battle.slot_label("a1") == "A1" and Battle.slot_label("L7") == "L7" and Battle.slot_label("bridge") == "Мост","labels")
 	check(Battle.build_slots("missing").is_empty() and Battle.routes_for_map("missing").is_empty(),"invalid map")
 	for id: String in Battle.ROUTES:
@@ -36,7 +36,7 @@ func catalog() -> void:
 		var targets: Dictionary = Battle.target_slots(id)
 		check(routes.size() == (3 if id in THREE_ROUTES else 2),id+" number of routes")
 		check(routes[0] == Battle.ROUTES[id],id+" original route preserved")
-		check(targets.size() == 90,id+" six anchors plus 84 cells")
+		check(targets.size() == 144,id+" exactly 144 cells")
 		check(legal.size() >= 20 and legal.size() < targets.size(),id+" meaningful legal placements")
 		var starts := {}
 		var repeated := false
@@ -55,22 +55,38 @@ func catalog() -> void:
 				repeated = repeated or vertices.has(p)
 				vertices[p] = true
 		check(repeated == (id in LOOP_MAPS),id+" intentional finite wrap")
+		var resolved := {}
 		for slot: String in anchors:
-			check(legal.get(slot) == anchors[slot],id+" named slot retained "+slot)
-			check(Battle.distance_to_routes(anchors[slot],routes) >= 55,id+" no route over named pad "+slot)
+			var canonical := Battle.resolve_slot(id,slot)
+			check(not targets.has(slot) and not legal.has(slot),id+" no duplicate named pad "+slot)
+			check(legal.has(canonical) and not resolved.has(canonical),id+" unique compatibility alias "+slot)
+			resolved[canonical] = true
 		for slot: String in targets:
-			if anchors.has(slot):
-				continue
 			var center: Vector2 = targets[slot]
 			check(center.is_equal_approx(Battle.grid_cell(slot)),id+" exact grid center "+slot)
+			# Independent whole-cell test: project a clamped point to the
+			# orthogonal segment and back to the tile. This catches visible
+			# road overlap even if the tile centre is clear.
+			var rect := Rect2(center-Vector2(40,40),Vector2(80,80))
+			var road_overlap := false
+			for route: Array in routes:
+				for i: int in range(route.size()-1):
+					var a: Vector2 = route[i]
+					var b: Vector2 = route[i+1]
+					var closest := a.max(rect.position).min(rect.end)
+					var last := Geometry2D.get_closest_point_to_segment(closest,a,b)
+					var on_rect := last.max(rect.position).min(rect.end)
+					if last.distance_to(on_rect)<=32.0:
+						road_overlap = true
+			if road_overlap:
+				check(not legal.has(slot),id+" whole tile road overlap is blocked "+slot)
 			if legal.has(slot):
 				check(Battle.block_reason(id,slot).is_empty(),id+" legal reason")
-				check(Battle.distance_to_routes(center,routes) >= Battle.GRID_ROUTE_CLEARANCE-.01,id+" legal road clearance")
-				for anchor: Vector2 in anchors.values():
-					check(center.distance_to(anchor) >= Battle.GRID_ANCHOR_CLEARANCE-.01,id+" legal anchor clearance")
-				check(slot not in Battle.GRID_OBSTACLES[id],id+" legal obstacle clearance")
+				check(Battle.distance_from_cell_to_routes(center,routes)>Battle.GRID_ROAD_RADIUS,id+" legal whole-cell road clearance")
+				check(Battle.obstacle_region(center) not in Battle.GRID_OBSTACLES[id],id+" legal obstacle clearance")
 			else:
 				check(not Battle.block_reason(id,slot).is_empty(),id+" blocked explanation")
+		print(id,": legal ",legal.size()," / ",targets.size()," · aliases ",resolved.keys())
 		legal.clear()
 		routes[0].clear()
 		check(Battle.build_slots(id).size() >= 20 and not Battle.routes_for_map(id)[0].is_empty(),id+" cache safe from callers")
@@ -134,6 +150,21 @@ func grid_commands(id: String) -> void:
 	prior = game.money
 	command("build",cell,"mg_nest")
 	check(game.towers.size() == 1 and game.money == prior,id+" no stacking")
+	# A legacy landmark resolves to one existing grid square; choosing
+	# that coordinate again must never create a second tower.
+	var name: String = Battle.SLOTS[id].keys()[0]
+	var alias_cell := Battle.resolve_slot(id,name)
+	var count := game.towers.size()
+	if not game.towers.has(alias_cell):
+		command("build",name,"mg_nest")
+		count += 1
+		check(game.towers.has(alias_cell) and not game.towers.has(name),id+" landmark command uses only canonical cell")
+	prior = game.money
+	command("build",alias_cell,"mg_nest")
+	check(game.towers.size()==count and game.money==prior,id+" alias and cell cannot stack")
+	if alias_cell != cell:
+		game.maintenance("demolish",alias_cell)
+		game.maintenance("confirm","")
 	command("upgrade",cell)
 	check(game.towers[cell].profile.level == 1,id+" grid upgrade")
 	check(game.choose_branch(cell,"power"),id+" grid branch")

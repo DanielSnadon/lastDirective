@@ -58,9 +58,13 @@ func run() -> void:
 			var routes := Battle.routes_for_map(id)
 			var targets := Battle.target_slots(id)
 			var legal := Battle.build_slots(id)
-			check(art.landscape.paths.get_child_count()>=routes.size()*3,"every route has three raised layers "+id)
-			for lane in routes.size():
-				check(art.landscape.paths.has_node("RoadBevel%d" % lane) and art.landscape.paths.has_node("RoadEdge%d" % lane) and art.landscape.paths.has_node("RoadSurface%d" % lane),"all visible lane meshes "+id+str(lane))
+			check(art.landscape.paths.get_child_count()>=3,"three continuous raised layers "+id)
+			for layer: String in ["RoadBevel","RoadEdge","RoadSurface"]:
+				var mesh: ArrayMesh = art.landscape.paths.get_node(layer).mesh
+				var expected := 0
+				for route: Array in routes:
+					expected += (route.size()-1)*6 + route.size()*18*3
+				check(mesh.surface_get_array_len(0)==expected,"every path in shared layer "+id+layer)
 			for slot: String in targets:
 				var p: Vector2 = targets[slot]
 				var board: Vector2 = game.board_to_screen(p)
@@ -70,7 +74,7 @@ func run() -> void:
 				check(game.board_slot_at(board)==slot,"exact hit cell or named legacy "+id+slot)
 				# Every target is a real click at 4K; representative clicks also
 				# cover smaller native layout. No direct writes to selected.
-				if resolution.x==3840 or slot in ["bridge","pier","a1","l7","c3"]:
+				if resolution.x==3840 or slot in ["a1","p9","c3","d6","m2"]:
 					click(game,p)
 					actual_clicks += 1
 					check(game.selected==slot,"native projected click %s %s %s" % [resolution,id,slot])

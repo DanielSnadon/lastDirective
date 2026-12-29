@@ -3,11 +3,16 @@ extends RefCounted
 signal started
 signal failed
 signal final(text: String, generation: int)
+signal hypotheses(free: Dictionary, grammar: Dictionary, generation: int)
 
 const RUNTIME := "res://addons/voice_win/runtime.zip"
 const RUNTIME_HASH := "d6e3da46c9e8cbb8c36fad20e0adef383a0b44ba264b5e55dd0df0b7ce8b35f4"
 const MODEL_HASH := "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4"
 const ROOT := "user://voice-045/"
+const COMMAND_EXE := "res://addons/voice_win/voice_commands.exe"
+const COMMAND_HASH := "fec2019fbc77bd4cc5dec4f0a3d40a96195fad9506bf332c44e95ebe63745107"
+const COMMAND_GRAMMAR := "res://addons/voice_win/grammar.json"
+const GRAMMAR_HASH := "2dd75b0251a1aee0253a0af2a5351d5a801c49f17d714a0e2c96fd9f69a6b864"
 const TONE_PACK := "res://addons/voice_tone/pack.zip"
 const TONE_WORKER := "res://addons/voice_tone/worker.py"
 const TONE_ROOT := "user://voice-tone-204/"
@@ -94,8 +99,24 @@ static func backend_available(model: String, backend: String) -> bool:
 	if backend == "tone":
 		return FileAccess.file_exists(TONE_PACK) and FileAccess.file_exists(TONE_WORKER)
 	if backend == "vosk":
-		return FileAccess.file_exists(RUNTIME) and FileAccess.file_exists(model)
+		return FileAccess.file_exists(RUNTIME) and FileAccess.file_exists(model) and FileAccess.file_exists(COMMAND_EXE) and FileAccess.file_exists(COMMAND_GRAMMAR)
 	return false
+
+
+# Verified project files are separate from the unchanged third-party DLL ZIP.
+# Refuse tampered files rather than reusing a stale executable/grammar.
+func _copy_verified(src: String, dst: String, digest: String) -> bool:
+	if FileAccess.get_sha256(src) != digest:
+		return false
+	if FileAccess.file_exists(dst) and FileAccess.get_sha256(dst) == digest:
+		return true
+	var data := FileAccess.get_file_as_bytes(src)
+	var out := FileAccess.open(dst, FileAccess.WRITE)
+	if data.is_empty() or not out:
+		return false
+	out.store_buffer(data)
+	out.close()
+	return FileAccess.get_sha256(dst) == digest
 
 
 func _worker_command(model: String, rate: int, backend: String) -> Dictionary:
@@ -116,8 +137,10 @@ func _worker_command(model: String, rate: int, backend: String) -> Dictionary:
 		return {"exe": tone_base.path_join("python.exe"), "args": ["-B", "-u", tone_base.path_join("worker.py"), tone_base.path_join("model"), str(rate)]}
 	if not _install(model, MODEL_HASH) or not _install(RUNTIME, RUNTIME_HASH):
 		return {}
+	if not _copy_verified(COMMAND_EXE,ROOT+"voice_commands.exe",COMMAND_HASH) or not _copy_verified(COMMAND_GRAMMAR,ROOT+"grammar.json",GRAMMAR_HASH):
+		return {}
 	var base := ProjectSettings.globalize_path(ROOT)
-	return {"exe": base.path_join("voice.exe"), "args": [base.path_join("vosk-model-small-ru-0.22"), str(rate)]}
+	return {"exe": base.path_join("voice_commands.exe"), "args": [base.path_join("vosk-model-small-ru-0.22"), str(rate), base.path_join("grammar.json")]}
 
 
 func _run(model: String, rate: int, backend: String) -> void:
@@ -159,7 +182,10 @@ func _run(model: String, rate: int, backend: String) -> void:
 				break
 			if not line.is_empty():
 				var result: Variant = JSON.parse_string(line)
-				if result is Dictionary and not result.get("text", "").is_empty():
+				if result is Dictionary and result.get("free") is Dictionary and result.get("grammar") is Dictionary:
+					if not result.free.get("text","").is_empty() or not result.grammar.get("text","").is_empty():
+						hypotheses.emit(result.free,result.grammar,epoch)
+				elif backend == "tone" and result is Dictionary and not result.get("text", "").is_empty():
 					final.emit(result.text, epoch)
 	else:
 		failed.emit()

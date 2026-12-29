@@ -764,10 +764,14 @@ func practice_check_phrase(raw: String, map: String) -> String:
 		return "Новый распознаватель недоступен."
 	var actions: Array[Dictionary] = parser.parse_utterance(raw,map,false)
 	if actions.is_empty():
-		return "Не распознано · уточните действие и позицию."
+		return "Не распознано · уточните действие и клетку."
 	var lines := PackedStringArray()
 	for index: int in actions.size():
-		lines.append("%d. %s" % [index+1,actions[index].get("label","Команда")])
+		var item := actions[index]
+		var slot: String = item.get("slot","")
+		var canonical := resolve_slot(map,slot)
+		var alias_hint := " · клетка " + slot_label(canonical) if canonical!=slot and not slot.is_empty() else ""
+		lines.append("%d. %s%s" % [index+1,item.get("label","Команда"),alias_hint])
 	if parser.skipped_fragments > 0:
 		lines.append("Пропущено фрагментов: %d" % parser.skipped_fragments)
 	return "\n".join(lines)
@@ -1130,7 +1134,12 @@ func begin_match(id: String) -> void:
 	reset(id,"story" if not practice_mode.is_empty() else "")
 	rival_presentation.reset()
 	if get("rival") != null:
-		get("rival").configure_board(id,ROUTES[id],SLOTS[id],routes_for_map(id))
+		var sites := {}
+		for coordinate: String in landmark_cells(id):
+			sites[coordinate] = active_build_slots[coordinate]
+		for coordinate: String in active_build_slots:
+			sites[coordinate] = active_build_slots[coordinate]
+		get("rival").configure_board(id,ROUTES[id],sites,routes_for_map(id))
 	if coop.active:
 		coop.begin(self)
 		message = "Два игрока · общий бюджет · оба должны быть готовы"
@@ -1146,7 +1155,7 @@ func begin_match(id: String) -> void:
 		step = -1
 		money = 1500
 		selected = lesson_slot()
-		message = "Площадка «%s» выбрана · клик по карте или кнопке справа" % slot_label(selected)
+		message = "Клетка «%s» выбрана · клик по карте или кнопке справа" % slot_label(selected)
 	elif step == 0:
 		selected = lesson_slot()
 
@@ -1190,6 +1199,7 @@ func coop_set_network_ready(value: bool, epoch: int) -> bool:
 	return true
 
 func maintenance(action: String, slot_id: String) -> void:
+	slot_id = resolve_slot(map_id,slot_id)
 	var before: int = money
 	var count := towers.size()
 	var tower: Tower = towers.get(slot_id)
@@ -1474,22 +1484,7 @@ func note(x: float,y: float,s: String,size_px := 20,color := INK,width := -1) ->
 func board_slot_at(local_screen_point: Vector2) -> String:
 	if not SLOTS.has(map_id):
 		return ""
-	var point := screen_to_board(local_screen_point)
-	if not Rect2(0,0,1280,720).has_point(point):
-		return ""
-	var col := clampi(floori(point.x/(1280.0/12.0)),0,11)
-	var row := clampi(floori(point.y/(720.0/7.0)),0,6)
-	var cell := String.chr(97+col)+str(row+1)
-	# The exact coordinate centre is selectable even when it lies near a
-	# named pad. Nearest centre disambiguates these two overlapping targets.
-	var nearest := cell
-	var distance := minf(49.0,point.distance_to(grid_cell(cell)))
-	for key: String in SLOTS[map_id]:
-		var d := point.distance_to(SLOTS[map_id][key])
-		if d <= distance:
-			nearest = key
-			distance = d
-	return nearest if target_slots(map_id).has(nearest) else ""
+	return point_to_cell(screen_to_board(local_screen_point))
 
 func board_view_transform() -> Transform2D:
 	var projected: Transform2D = diorama.board_transform()
@@ -1643,43 +1638,38 @@ func map_ui_point(point: Vector2) -> Vector2:
 	return call("board_to_screen",point) if has_method("board_to_screen") else point
 
 func draw_chessboard() -> void:
-	# This runs under board_view_transform: a square in the game's field is
-	# a naturally foreshortened quadrilateral, not an overlay square.
-	var extent := Vector2(1280.0/12.0,720.0/7.0)
+	# Leave each road visually uninterrupted: only construction terrain
+	# gets the grid, except for an explicit hovered/selected road target.
+	var extent := GRID_SIZE
 	var legal := build_slots(map_id)
 	var pointer := board_slot_at(get_local_mouse_position())
-	for r: int in 7:
-		for col: int in 12:
+	for r: int in GRID_ROWS:
+		for col: int in GRID_COLUMNS:
 			var slot := String.chr(97+col)+str(r+1)
 			var rect := Rect2(Vector2(col,r)*extent,extent)
-			if (col+r)%2 == 0:
-				draw_rect(rect,Color(0.06,0.13,0.10,.075))
-			if not legal.has(slot):
+			if legal.has(slot):
+				draw_rect(rect,Color(0.06,0.13,0.10,.075 if (col+r)%2 == 0 else .015))
+				draw_rect(rect,Color("d0e4d35c"),false,.8,true)
+			elif block_reason(map_id,slot) != "На дороге":
 				draw_rect(rect,Color(0.09,0.10,0.11,.12))
 				var center := rect.get_center()
-				draw_line(center-Vector2(7,7),center+Vector2(7,7),Color("dcb3a36a"),1.3,true)
-				draw_line(center+Vector2(-7,7),center+Vector2(7,-7),Color("dcb3a36a"),1.3,true)
+				draw_line(center-Vector2(6,6),center+Vector2(6,6),Color("dcb3a36a"),1.1,true)
+				draw_line(center+Vector2(-6,6),center+Vector2(6,-6),Color("dcb3a36a"),1.1,true)
 			if slot == selected or slot == pointer:
 				var tint := Color("e6c97b") if legal.has(slot) else Color("f3a18d")
 				draw_rect(rect.grow(-1.6),Color(tint,.21 if slot==selected else .075))
 				draw_rect(rect.grow(-1.6),Color(tint,.94 if slot==selected else .72),false,2.4 if slot==selected else 1.4)
-	for col: int in 13:
-		var x := col*extent.x
-		draw_line(Vector2(x,0),Vector2(x,720),Color("d0e4d35c"),1.0,true)
-	for r: int in 8:
-		var y := r*extent.y
-		draw_line(Vector2(0,y),Vector2(1280,y),Color("d0e4d35c"),1.0,true)
 
 func draw_grid_axes() -> void:
 	# Upright, sparse axis labels hug the edge rather than fill all cells.
-	for col: int in 12:
-		var p := board_to_screen(Vector2((col+.5)*1280.0/12.0,0))
-		draw_rect(Rect2(p-Vector2(10,18),Vector2(20,17)),Color("142c31dd"))
-		note(p.x-10,p.y-4,String.chr(65+col),13,PAPER,20)
-	for r: int in 7:
-		var p := board_to_screen(Vector2(0,(r+.5)*720.0/7.0))
-		draw_rect(Rect2(p-Vector2(21,8),Vector2(19,18)),Color("142c31dd"))
-		note(p.x-21,p.y+5,str(r+1),13,PAPER,19)
+	for col: int in GRID_COLUMNS:
+		var p := board_to_screen(Vector2((col+.5)*GRID_SIZE.x,0))
+		draw_rect(Rect2(p-Vector2(9,17),Vector2(18,16)),Color("142c31dd"))
+		note(p.x-9,p.y-4,String.chr(65+col),12,PAPER,18)
+	for r: int in GRID_ROWS:
+		var p := board_to_screen(Vector2(0,(r+.5)*GRID_SIZE.y))
+		draw_rect(Rect2(p-Vector2(20,8),Vector2(18,16)),Color("142c31dd"))
+		note(p.x-20,p.y+4,str(r+1),12,PAPER,18)
 
 func draw_grid_pad(p: Vector2, slot: String, installed: Tower, active: bool) -> void:
 	var legal := build_slots(map_id).has(slot)
@@ -1690,7 +1680,7 @@ func draw_grid_pad(p: Vector2, slot: String, installed: Tower, active: bool) -> 
 	var hex := PackedVector2Array()
 	for i: int in 6:
 		var a := TAU*i/6.0
-		hex.append(p+Vector2(cos(a)*20,sin(a)*11))
+		hex.append(p+Vector2(cos(a)*16,sin(a)*9))
 	if not installed:
 		draw_colored_polygon(hex,Color("153036bc"))
 	hex.append(hex[0])
@@ -1705,14 +1695,6 @@ func draw_grid_pad(p: Vector2, slot: String, installed: Tower, active: bool) -> 
 	var caption := slot_label(slot) + (" · %d" % installed.profile.level if installed else "")
 	var width := 42 if installed else 32
 	var label := Rect2(p+Vector2(-width*.5,13),Vector2(width,18))
-	for key: String in SLOTS[map_id]:
-		var anchor: Tower = towers.get(key)
-		var state := map_presenter.slot_state(anchor.integrity if anchor else -1,anchor.capacity() if anchor else 0)
-		var caption2 := map_presenter.state_caption(state,anchor.profile.level if anchor else 0,anchor.integrity if anchor else -1,anchor.capacity() if anchor else 0)
-		var named := map_presenter.label_rect(board_to_screen(SLOTS[map_id][key]),slot_label(key),caption2)
-		if label.intersects(named):
-			label.position.y = p.y-29
-			break
 	draw_rect(label,Color("142b31da"))
 	draw_rect(label,Color(border,.76),false,1)
 	note(label.position.x,label.position.y+13,caption,12,PAPER,width)
@@ -1748,21 +1730,9 @@ func draw_board() -> void:
 	var pointer := board_slot_at(get_local_mouse_position())
 	var all_targets := target_slots(map_id)
 	var legal := build_slots(map_id)
-	# Named anchors get the familiar full pad and labels. Free chess cells
-	# only have a small centre tick. This is intentionally not 84 HUD cards.
-	for slot: String in SLOTS[map_id]:
-		var p := map_ui_point(SLOTS[map_id][slot])
-		var marker := map_ui_point(marks.get(slot,SLOTS[map_id][slot]))
-		var installed: Tower = towers.get(slot)
-		map_presenter.draw_slot(self,p,marker,slot_label(slot),installed.integrity if installed else -1,
-			installed.capacity() if installed else 0,installed.profile.level if installed else 0,
-			selected == slot,pointer == slot,aiming(),
-			ghost != null and ghost_slot == slot,ui.clock,motion_effects_active())
 	# Only occupied or active coordinate cells draw pad details. The current
 	# status card is at the side of the screen; no dense label collisions.
 	for slot: String in all_targets:
-		if SLOTS[map_id].has(slot):
-			continue
 		var p := board_to_screen(all_targets[slot])
 		var installed: Tower = towers.get(slot)
 		if installed:
@@ -1986,6 +1956,7 @@ func tactical(action: String, arg: String) -> void:
 					apply_duel_view(true,false)
 				call("send_unit",arg)
 		"select","target","branch_power","branch_speed":
+			arg = resolve_slot(map_id,arg)
 			if paused or ended or not target_slots(map_id).has(arg):
 				return
 			if orders_tab or rival_map_view:
@@ -2041,10 +2012,10 @@ func build_thumbnails() -> void:
 		b.add_theme_constant_override("icon_max_width",36)
 
 func goal() -> String:
-	return "причал" if map_id == "port" else "мост"
+	return "клетку " + slot_label(lesson_slot())
 
 func lesson_slot() -> String:
-	return "pier" if map_id == "port" else "bridge"
+	return resolve_slot(map_id,"pier" if map_id == "port" else "bridge")
 
 func update_lesson() -> void:
 	if step < 0:
@@ -2072,8 +2043,8 @@ func draw_guidance() -> void:
 		])
 		if coop.active:
 			lines = PackedStringArray([
-				"P1 · щёлкните площадку, затем действие справа · F2 для текста",
-				"P2 · крестовина ←/→ или J/L: выбрать площадку",
+				"P1 · щёлкните клетку, затем действие справа · F2 для текста",
+				"P2 · крестовина ←/→ или J/L: выбрать клетку",
 				"P2 · крестовина ↑/↓ или I/K: выбрать действие",
 				"P2 · A или U: выполнить выбранное действие",
 				"P1 · кнопка готовности / P2 · Y или O: подтвердить волну",
@@ -2096,7 +2067,7 @@ func draw_guidance() -> void:
 	if step < 0 or paused or ended or orders_tab or (entry and entry.visible):
 		return
 	var phrases := ["Пулемёт на "+goal(),"Начать волну","Усиль "+goal()]
-	var point: Vector2 = SLOTS[map_id][lesson_slot()]
+	var point: Vector2 = active_target_slots[lesson_slot()]
 	if step != 1:
 		overlay.draw_set_transform_matrix(board_view_transform())
 		overlay.draw_arc(point,44,0,TAU,48,GOLD,4)
@@ -2164,7 +2135,7 @@ func draw_status(t: Tower) -> void:
 			note(1300,681,message,14,PAPER,280)
 			return
 	note(1300,32,("P1 · " if coop.active else "")+slot_label(selected),23,GOLD)
-	var detail := "Свободная позиция" if build_slots(map_id).has(selected) else block_reason(map_id,selected) + " · цель"
+	var detail := "Свободная клетка" if build_slots(map_id).has(selected) else block_reason(map_id,selected) + " · цель"
 	if ghost:
 		detail = "%d кр. · радиус %d" % [Tower.DATA[ghost_kind][0],Tower.DATA[ghost_kind][3]]
 	if t:
@@ -2314,11 +2285,11 @@ func practice_target_slot() -> String:
 	if key not in ["placed","upgraded","branch"]:
 		return ""
 	var ordered := [selected]
-	for slot: String in SLOTS[map_id]:
+	for slot: String in active_build_slots:
 		if slot != selected:
 			ordered.append(slot)
 	for slot: String in ordered:
-		if not SLOTS[map_id].has(slot):
+		if not active_build_slots.has(slot):
 			continue
 		var t: Tower = towers.get(slot)
 		if key == "placed" and not t:
@@ -2338,7 +2309,7 @@ func practice_target_slot() -> String:
 			if t and t.profile.level == 0:
 				return slot
 	for slot: String in ordered:
-		if not towers.has(slot) and SLOTS[map_id].has(slot):
+		if not towers.has(slot) and active_build_slots.has(slot):
 			return slot
 	return selected
 
@@ -2376,8 +2347,8 @@ func practice_step_hint() -> String:
 	if paused:
 		return "Пауза · нажмите «Продолжить»."
 	var slot := practice_target_slot()
-	var place: String = NAMES.get(slot,"площадка")
-	var target: String = {"mill":"мельницу","hill":"высоту"}.get(slot,place.to_lower())
+	var place := slot_label(slot)
+	var target := "клетку " + place
 	match practice_action_key():
 		"repair":
 			return "Клик «%s» → «Восстановить» справа." % place
@@ -2400,7 +2371,7 @@ func draw_practice_guidance() -> void:
 		return
 	var slot := practice_target_slot()
 	if not slot.is_empty():
-		var point: Vector2 = SLOTS[map_id].get(slot,Vector2.ZERO)
+		var point: Vector2 = active_target_slots.get(slot,Vector2.ZERO)
 		# The oblique presentation exposes this helper; the legacy map is a
 		# one-to-one projection. Only the visual halo uses screen coordinates.
 		if has_method("board_to_screen"):
@@ -2443,14 +2414,14 @@ func draw_task_panel() -> void:
 		if not coop.last_result.is_empty():
 			detail += "  |  "+coop.last_result
 		elif coop_lan.mode != "host":
-			detail += "  ·  J/L позиция · I/K действие · U выполнить · O готов"
+			detail += "  ·  J/L клетка · I/K действие · U выполнить · O готов"
 		detail = fit_ui_text(detail,830,17)
 	elif practice_active():
 		var label := "ПОШАГОВЫЙ ПОЛИГОН" if practice_mode == "guided" else "СВОБОДНЫЙ ПОЛИГОН"
 		title = "%s · %d / 5 · мышь и F2 доступны" % [label,practice_flags.size()]
 		if voice_failed():
 			title += " · микрофон необязателен"
-		detail = practice_step_hint() if practice_mode == "guided" or ended or paused else "Выбирайте площадку, затем действие справа. Волны по кнопке."
+		detail = practice_step_hint() if practice_mode == "guided" or ended or paused else "Выбирайте клетку, затем действие справа. Волны по кнопке."
 		draw_practice_guidance()
 	else:
 		return

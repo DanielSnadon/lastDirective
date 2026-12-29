@@ -171,8 +171,11 @@ func draw_map(c: CanvasItem, rect: Rect2, full := false) -> void:
 				occupied = true
 				break
 		var p := point_on(rect,site)
-		var tex := Dossier.pad_texture("occupied" if occupied else "free")
-		c.draw_texture_rect(tex,Rect2(p-Vector2(35,21)*ratio,Vector2(70,44)*ratio),false,Color(ACCENT,0.64))
+		if occupied:
+			var tex := Dossier.pad_texture("occupied")
+			c.draw_texture_rect(tex,Rect2(p-Vector2(22,13)*ratio,Vector2(44,26)*ratio),false,Color(ACCENT,0.64))
+		else:
+			c.draw_circle(p,maxf(1,2.4*ratio),Color(ACCENT,.55),true,-1,true)
 	for row: Dictionary in latest.buildings:
 		var p := point_on(rect,row.position)
 		if bool(row.flash):

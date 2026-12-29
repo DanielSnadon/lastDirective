@@ -8,7 +8,7 @@ var client: Network
 var panel: RemotePanel
 var failures := 0
 var checks := 0
-var state := {"map_id":"river","base_hp":15,"money":300,"wave":0,"wave_limit":12,"wave_active":false,"paused":false,"ended":false,"phase":"","plan_epoch":3,"ready_allowed":true,"p1":{"slot":"bridge","ready":false},"p2":{"slot":"a1","ready":false,"action_key":"","last_result":""},"towers":[],"enemies":[],"cooldowns":{},"message":"Хост готов"}
+var state := {"map_id":"river","base_hp":15,"money":300,"wave":0,"wave_limit":12,"wave_active":false,"paused":false,"ended":false,"phase":"","plan_epoch":3,"ready_allowed":true,"p1":{"slot":"c4","ready":false},"p2":{"slot":"a1","ready":false,"action_key":"","last_result":""},"towers":[],"enemies":[],"cooldowns":{},"message":"Хост готов"}
 var guest_commands: Array[Dictionary] = []
 var requested_ready := false
 
@@ -97,9 +97,9 @@ func run() -> void:
 		check(Rect2(Vector2.ZERO,Vector2(panel.size)).encloses(a),"panel control within viewport "+controls[i].name)
 		for j: int in range(i+1,controls.size()):
 			check(not a.intersects(controls[j].get_global_rect()),"panel controls do not overlap")
-	var board_point: Vector2 = panel.board.get_global_rect().position + panel.board.point(Vector2(160,51.42857))
+	var board_point: Vector2 = panel.board.get_global_rect().position + panel.board.point(Vector2(120,40))
 	press(board_point)
-	check(await wait_for(func() -> bool: return panel.selected_slot == "b1"),"actual board click selects a named grid cell over network")
+	check(await wait_for(func() -> bool: return panel.selected_slot == "b1"),"actual board click selects a grid cell over network")
 	check(guest_commands.size() == 1 and state.money == 300,"selection itself does not spend")
 	var build_index := -1
 	for i: int in panel.action_picker.item_count:

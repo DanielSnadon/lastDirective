@@ -156,15 +156,22 @@ func inspect_projected_radio_geometry(game: Node) -> void:
 		check(presenter.visible,id+" actual speech has a visible radio rail")
 		var radio_rects: Array = presenter.visual_rects()
 		check(radio_rects.size()==2,id+" radio card + portrait")
-		for slot: String in game.SLOTS[id]:
-			var center: Vector2 = game.board_to_screen(game.SLOTS[id][slot])
-			var pad := Rect2(center-Vector2(39.4,22.2),Vector2(78.8,49.2))
-			var label: Rect2 = game.map_presenter.label_rect(center,game.NAMES[slot],game.map_presenter.state_caption("repair",2,40,100))
+		var labels: Array[Rect2] = []
+		for slot: String in game.target_slots(id):
+			var center: Vector2 = game.board_to_screen(game.active_target_slots[slot])
+			# Actual grid marker dimensions from draw_grid_pad. Use the
+			# occupied label (wider than a hover/selection label).
+			var pad := Rect2(center-Vector2(16,9),Vector2(32,18))
+			var label := Rect2(center+Vector2(-21,13),Vector2(42,18))
 			for area: Rect2 in radio_rects:
 				check(not area.intersects(label),id+"/"+slot+" radio overlaps position label "+str(label.intersection(area)))
 				check(not area.intersects(pad),id+"/"+slot+" radio overlaps build pad")
 			check(not label.intersects(Rect2(12,633,858,53)),id+"/"+slot+" mission/task rail overlaps projected label")
 			check(not label.intersects(Rect2(12,690,808,48)),id+"/"+slot+" transcript rail overlaps projected label")
+			for other: Rect2 in labels:
+				check(not label.intersects(other),id+"/"+slot+" coordinate label overlap")
+			labels.append(label)
+
 	game.open_menu()
 
 func inspect_dialog_content(dialog: AcceptDialog, context: String) -> void:

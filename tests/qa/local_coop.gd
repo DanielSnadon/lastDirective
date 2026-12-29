@@ -55,8 +55,8 @@ func button(id: String) -> void:
 		press(b.get_global_rect().get_center())
 
 func click_slot(id: String) -> void:
-	press(game.to_global(game.board_to_screen(game.SLOTS[game.map_id][id])))
-	check(game.selected == id,"P1 projected cursor "+id)
+	press(game.to_global(game.board_to_screen(game.active_target_slots[game.resolve_slot(game.map_id,id)])))
+	check(game.selected == game.resolve_slot(game.map_id,id),"P1 projected cursor "+id)
 
 func key(code: Key, echo := false) -> void:
 	for down: bool in [true,false]:
@@ -108,31 +108,31 @@ func run() -> void:
 	await process_frame
 	check(game.coop.active and not game.with_voice and not game.duel_enabled and game.rival == null,"local shared defense, no opponent or required mic")
 	check(game.step == -1 and game.active_mission.is_empty() and not game.practice_active(),"separate from tutorial, campaign and practice")
-	check(game.selected == "bridge" and game.coop.slot == "mill","distinct initial cursors")
+	check(game.selected == game.resolve_slot(game.map_id,"bridge") and game.coop.slot == game.resolve_slot(game.map_id,"mill"),"distinct initial cursors")
 	var budget: int = game.money
 	var cost: int = game.Tower.DATA["mg_nest"][0]
 	click_slot("bridge")
 	button("mg_nest")
-	check(game.money == budget-cost and game.towers.has("bridge"),"P1 paid exactly once")
+	check(game.money == budget-cost and game.towers.has(game.resolve_slot(game.map_id,"bridge")),"P1 paid exactly once")
 	var p1: String = game.selected
 	key(KEY_U)
-	check(game.towers.has("mill") and game.money == budget-2*cost,"P2 paid same shared account")
-	check(game.selected == p1 and game.coop.slot == "mill","P2 action preserves independent P1 selection")
+	check(game.towers.has(game.resolve_slot(game.map_id,"mill")) and game.money == budget-2*cost,"P2 paid same shared account")
+	check(game.selected == p1 and game.coop.slot == game.resolve_slot(game.map_id,"mill"),"P2 action preserves independent P1 selection")
 	key(KEY_K)
 	check(game.coop.action_key == "upgrade","P2 can select upgrade after construction")
-	var upgrade_price: int = game.towers["mill"].price()
+	var upgrade_price: int = game.towers[game.resolve_slot(game.map_id,"mill")].price()
 	var old_money: int = game.money
 	key(KEY_U,true)
 	check(game.money == old_money,"keyboard autorepeat rejected")
 	key(KEY_U)
-	check(game.money == old_money-upgrade_price and game.towers["mill"].profile.level == 1,"P2 upgrades with same shared balance")
+	check(game.money == old_money-upgrade_price and game.towers[game.resolve_slot(game.map_id,"mill")].profile.level == 1,"P2 upgrades with same shared balance")
 	check(game.selected == p1,"P2 upgrade preserves P1 cursor")
 	key(KEY_K)
 	check(game.coop.action_key in ["branch:power","branch:speed"],"P2 specialization is available")
 	old_money = game.money
-	var branch_price: int = game.towers["mill"].price()
+	var branch_price: int = game.towers[game.resolve_slot(game.map_id,"mill")].price()
 	key(KEY_U)
-	check(game.money == old_money-branch_price and game.towers["mill"].profile.level == 2,"P2 branch purchase validated once")
+	check(game.money == old_money-branch_price and game.towers[game.resolve_slot(game.map_id,"mill")].profile.level == 2,"P2 branch purchase validated once")
 	game.restart()
 	game.refresh()
 	check(game.coop.active and game.coop.ready_count()==0 and game.towers.is_empty(),"restart resets shared match and readiness")
@@ -148,16 +148,16 @@ func run() -> void:
 	game.money = cost
 	button("mg_nest")
 	key(KEY_U)
-	check(game.money == 0 and game.towers.size()==1 and not game.towers.has("mill"),"second player can't overdraw shared credits")
+	check(game.money == 0 and game.towers.size()==1 and not game.towers.has(game.resolve_slot(game.map_id,"mill")),"second player can't overdraw shared credits")
 	check(game.coop.last_result.contains("нет средств"),"insufficient balance clearly rejected")
 	game.restart()
 	game.refresh()
 	pad(JOY_BUTTON_DPAD_RIGHT)
-	check(game.coop.slot == "ford","P2 D-pad right chooses next position")
+	check(game.coop.slot == game.resolve_slot(game.map_id,"ford"),"P2 D-pad right chooses next position")
 	pad(JOY_BUTTON_DPAD_RIGHT,1)
-	check(game.coop.slot == "ford","other controller cannot duplicate P2 operation")
+	check(game.coop.slot == game.resolve_slot(game.map_id,"ford"),"other controller cannot duplicate P2 operation")
 	pad(JOY_BUTTON_A)
-	check(game.towers.has("ford") and game.selected == "bridge","P2 gamepad builds through actual game, independent of P1")
+	check(game.towers.has(game.resolve_slot(game.map_id,"ford")) and game.selected == game.resolve_slot(game.map_id,"bridge"),"P2 gamepad builds through actual game, independent of P1")
 	key(KEY_F2)
 	check(game.entry_has_focus(),"P1 text input remains usable")
 	var cursor: String = game.coop.slot

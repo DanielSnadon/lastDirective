@@ -119,7 +119,9 @@ func run() -> void:
 	game = menu()
 	await process_frame
 	await process_frame
-	check(String(ProjectSettings.get_setting("application/config/version","")) == "0.11.0","version metadata")
+	var release_version := String(ProjectSettings.get_setting("application/config/version",""))
+	var version_parts := release_version.split(".")
+	check(version_parts.size() == 3 and version_parts[0].is_valid_int() and version_parts[1].is_valid_int() and version_parts[2].is_valid_int(),"version metadata (exact release consistency checked by tools/version.py)")
 	check(game.in_menu and game.menu_page == "home","starts on home")
 	check(game.campaign.cleared_count(game.SLOTS) == OLD_IDS.size(),"legacy total is not inflated")
 	check(game.campaign.available(game.SLOTS).size() == OLD_IDS.size()+NEW_IDS.size(),"extended campaign")

@@ -48,7 +48,7 @@ func run() -> void:
 	var initial := game.money
 	var cost: int = Game.Tower.DATA["mg_nest"][0]
 	voice.submit_text(BUILD)
-	var tower: Node = game.towers.get("bridge")
+	var tower: Node = game.towers.get(game.resolve_slot(game.map_id,"bridge"))
 	check(tower != null and game.money == initial - cost, "build on bridge")
 	if tower == null:
 		await finish(1)
@@ -57,19 +57,19 @@ func run() -> void:
 	var paid := game.money
 	for phrase: String in [REMOVE, "Отмена", CONFIRM, REMOVE]:
 		voice.submit_text(phrase)
-		check(is_instance_valid(tower) and game.towers.get("bridge") == tower and game.money == paid,
+		check(is_instance_valid(tower) and game.towers.get(game.resolve_slot(game.map_id,"bridge")) == tower and game.money == paid,
 			"tower and balance must survive: " + phrase)
 
 	voice.submit_text(CONFIRM)
-	check(not game.towers.has("bridge"), "confirmed removal")
+	check(not game.towers.has(game.resolve_slot(game.map_id,"bridge")), "confirmed removal")
 	var balance := game.money
 	voice.submit_text(CONFIRM)
-	check(not game.towers.has("bridge") and game.money == balance, "duplicate confirmation")
+	check(not game.towers.has(game.resolve_slot(game.map_id,"bridge")) and game.money == balance, "duplicate confirmation")
 	voice.submit_text(BUILD)
-	var rebuilt: Node = game.towers.get("bridge")
+	var rebuilt: Node = game.towers.get(game.resolve_slot(game.map_id,"bridge"))
 	check(rebuilt != null and rebuilt.get_instance_id() != original_id and game.money == balance - cost,
 		"rebuild on bridge")
 	voice.submit_text(CONFIRM)
-	check(game.towers.get("bridge") == rebuilt and game.money == balance - cost, "stale confirmation")
+	check(game.towers.get(game.resolve_slot(game.map_id,"bridge")) == rebuilt and game.money == balance - cost, "stale confirmation")
 	print("Maintenance failures: ", failures)
 	await finish(int(failures > 0))

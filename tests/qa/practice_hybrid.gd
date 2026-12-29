@@ -65,11 +65,11 @@ func click(key: String) -> void:
 		click_point(button.get_global_rect().get_center())
 
 func slot(key: String) -> void:
-	var local: Vector2 = game.SLOTS[game.map_id][key]
+	var local: Vector2 = game.active_target_slots[game.resolve_slot(game.map_id,key)]
 	if game.has_method("board_to_screen"):
 		local = game.call("board_to_screen",local)
 	click_point(game.to_global(local))
-	check(game.selected == key,"board click selected "+key)
+	check(game.selected == game.resolve_slot(game.map_id,key),"board click selected "+key)
 
 func key(code: Key) -> void:
 	for down: bool in [true,false]:
@@ -125,26 +125,26 @@ func run() -> void:
 	check(game.with_voice and not game.voice_only(),"optional mic, hybrid input")
 	deny_mic()
 	check(game.money == 1500,"practice budget retained on denial")
-	check(game.selected == "bridge","initial actionable slot selected")
+	check(game.selected == game.resolve_slot(game.map_id,"bridge"),"initial actionable slot selected")
 	check(not game.buttons.retry.visible and not game.buttons.offline.visible,"no forced microphone fallback screen")
 	check(game.practice_step_key() == "placed","first action highlighted")
 	non_overlapping_controls("guided, mic denied")
 	key(KEY_F3)
 	await process_frame
 	deny_mic()
-	check(game.selected == "bridge" and game.money == 1500,"retry doesn't reset")
+	check(game.selected == game.resolve_slot(game.map_id,"bridge") and game.money == 1500,"retry doesn't reset")
 	slot("mill")
 	click("practice_focus")
 	check(game.practice_target_slot() == game.selected,"focus selects requested target")
 	slot("bridge")
 	click("mg_nest")
-	check(game.towers.has("bridge") and game.practice_flags.has("placed"),"manual placement after MIC denial")
+	check(game.towers.has(game.resolve_slot(game.map_id,"bridge")) and game.practice_flags.has("placed"),"manual placement after MIC denial")
 	check(game.practice_step_key() == "upgraded","next guided action")
 	click("upgrade")
 	check(game.practice_flags.has("upgraded"),"normal upgrade counted")
 	click("power")
 	check(game.practice_flags.has("branch"),"choose a branch with a normal button")
-	check(game.towers["bridge"].profile.level >= 2,"real tower upgraded and specialized")
+	check(game.towers[game.resolve_slot(game.map_id,"bridge")].profile.level >= 2,"real tower upgraded and specialized")
 	non_overlapping_controls("specialized")
 	# F2 enters the real LineEdit, Enter invokes its normal submission signal.
 	key(KEY_F2)
@@ -153,7 +153,7 @@ func run() -> void:
 	non_overlapping_controls("text entry")
 	game.entry.text = "Пулемёт на мельницу"
 	key(KEY_ENTER)
-	check(game.towers.has("mill"),"typed command executed")
+	check(game.towers.has(game.resolve_slot(game.map_id,"mill")),"typed command executed")
 	check(not game.entry.visible and game.transcript_source == "Текст","text feedback distinguished from microphone")
 	check(game.practice_step_key() == "started","wave step")
 	click("start")
@@ -202,7 +202,7 @@ func run() -> void:
 	check(not game.buttons.practice_focus.visible,"free play doesn't highlight prescribed steps")
 	slot("pier")
 	click("mg_nest")
-	check(game.towers.has("pier"),"manual placement on resized viewport")
+	check(game.towers.has(game.resolve_slot(game.map_id,"pier")),"manual placement on resized viewport")
 	click("practice_text")
 	check(game.entry.visible,"mouse activates text entry")
 	non_overlapping_controls("free at 1000x700")

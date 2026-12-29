@@ -37,6 +37,7 @@ var _pending_until := 0
 var _bus := ""
 var _capture: AudioEffectCapture
 const LocalVosk := preload("local_vosk.gd")
+const SpeechFusion := preload("speech_fusion.gd")
 var _worker: LocalVosk
 var _mic: AudioStreamPlayer
 
@@ -147,7 +148,7 @@ func get_backend_options() -> Array[Dictionary]:
 	var selected := "tone" if tone and (_backend == "tone" or not vosk) else "vosk"
 	var unsupported := OS.get_name() != "Windows"
 	return [
-		{"id":"vosk", "label":"Vosk · стандартная", "available":vosk, "selected":selected == "vosk", "reason":"" if vosk else ("Требуется Windows x64" if unsupported else "Нет локальной модели Vosk")},
+		{"id":"vosk", "label":"Vosk · игровые команды", "available":vosk, "selected":selected == "vosk", "reason":"" if vosk else ("Требуется Windows x64" if unsupported else "Нет локальной модели Vosk")},
 		{"id":"tone", "label":"T-one · экспериментальная", "available":tone, "selected":selected == "tone", "reason":"" if tone else ("Требуется Windows x64" if unsupported else "Не установлен локальный пакет T-one")},
 	]
 
@@ -180,7 +181,7 @@ func _refresh_backends() -> void:
 		if option.id == "tone":
 			tone = option.available
 	_backend_choice.select(index)
-	_backend_note.text = "T-one: отдельный нейросетевой движок на CPU. Вы можете сравнить обе модели." if tone else "T-one необязательна. Пакет можно собрать отдельно; игра ничего не загружает."
+	_backend_note.text = "Vosk: ограниченный игровой словарь + проверка второй гипотезой. T-one: отдельный нейросетевой движок на CPU." if tone else "Vosk ограничивает словарь игровыми командами. T-one необязательна; игра ничего не загружает."
 	_update_permission_button()
 
 
@@ -271,12 +272,34 @@ func _start_worker(source: AudioStream) -> void:
 	_worker.started.connect(_start_capture.bind(source, _session), CONNECT_DEFERRED)
 	_worker.failed.connect(_worker_failed.bind(_session), CONNECT_DEFERRED)
 	_worker.final.connect(_worker_result, CONNECT_DEFERRED)
+	_worker.hypotheses.connect(_worker_hypotheses, CONNECT_DEFERRED)
 	if _worker.start(model_path, int(AudioServer.get_mix_rate()), _active_backend) != OK:
 		_worker_failed(_session)
 
 
 func _worker_result(text: String, epoch: int) -> void:
 	_on_final(1.0, text, epoch)
+
+
+func _worker_hypotheses(free: Dictionary, grammar: Dictionary, epoch: int) -> void:
+	if epoch != _generation or _stalled or _menu:
+		return
+	# Finale is unchanged: only the unrestricted, exact phrase may act.
+	if _phase == "last_directive":
+		_on_final(1.0,str(free.get("text","")),epoch)
+		return
+	var choice := SpeechFusion.choose(free,grammar,_parser,_map,_phase in ["buildup","last_stand"])
+	if choice.reason != "":
+		_clear_continuation()
+		transcript_changed.emit(choice.heard)
+		_publish_interpretation(choice.reason)
+		return
+	if choice.corrected:
+		transcript_changed.emit(choice.heard+" → "+choice.text)
+		_dispatch(choice.text,true)
+		return
+	if choice.text != "":
+		_on_final(1.0,choice.text,epoch)
 
 
 func _worker_failed(session: int) -> void:

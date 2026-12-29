@@ -110,13 +110,15 @@ const NAMES := {
 	"airstrike":"Авиаудар","artillery":"Залп","emp_flare":"Импульс","upgrade":"Усиление"
 }
 # Authored non-buildable regions: water/ice, cliffs and fixed buildings.
-# Grid cells are stable across visual renderer modes; decorative props avoid
-# legal placement centers. Legacy named pads are always retained.
-const GRID_COLUMNS := 12
-const GRID_ROWS := 7
+# One canonical placement grid across all game modes. The old named sites
+# remain purely orientation coordinates and aliases to legal cells.
+const GRID_COLUMNS := 16
+const GRID_ROWS := 9
 const GRID_SIZE := Vector2(1280.0/GRID_COLUMNS,720.0/GRID_ROWS)
-const GRID_ROUTE_CLEARANCE := 64.0
-const GRID_ANCHOR_CLEARANCE := 82.0
+const GRID_ROAD_RADIUS := 32.0 # outer bevel of the 64px road
+# Obstacle authoring is stored in the original coarse map regions, not the
+# current tile IDs, so it remains stable when the visible grid is refined.
+const OBSTACLE_REGION_SIZE := Vector2(1280.0/12.0,720.0/7.0)
 const GRID_OBSTACLES := {
 	"forest":["k1", "j2", "k2", "e7", "f7", "h1", "i1", "j1", "l1"],
 	"station":["j1", "j2", "k1", "e4", "f4", "a6", "b6", "c6", "d6", "e6"],
@@ -132,6 +134,7 @@ const GRID_OBSTACLES := {
 static var _grid_targets: Dictionary = {}
 static var _grid_builds: Dictionary = {}
 static var _grid_reasons: Dictionary = {}
+static var _landmark_aliases: Dictionary = {}
 const ABILITIES := {"airstrike":[150,240,24],"artillery":[210,180,18],"emp_flare":[190,0,16]}
 var map_id := ""
 var ground := Path2D.new()
@@ -166,6 +169,8 @@ var pending_sale: Tower
 var sale_time := 0.0
 var selected := "":
 	set(value):
+		if not map_id.is_empty():
+			value = resolve_slot(map_id,value)
 		if value != selected:
 			cancel_sale()
 		selected = value
@@ -198,11 +203,32 @@ static func slot_label(id: String) -> String:
 	var key := id.to_lower()
 	return String(NAMES[key]) if NAMES.has(key) else (key.to_upper() if grid_cell(key).x >= 0 else id)
 
+# Every route is authored as orthogonal segments. The exact distance from
+# the whole square (not just its centre) to a segment determines whether the
+# visible road, including its rounded bevel at a corner, overlaps the tile.
+static func distance_from_cell_to_routes(center: Vector2, routes: Array) -> float:
+	var cell_min := center-GRID_SIZE*.5
+	var cell_max := center+GRID_SIZE*.5
+	var best := INF
+	for route: Array in routes:
+		for i: int in range(route.size()-1):
+			var a: Vector2 = route[i]
+			var b: Vector2 = route[i+1]
+			var lo := a.min(b)
+			var hi := a.max(b)
+			var dx := maxf(0,maxf(cell_min.x-hi.x,lo.x-cell_max.x))
+			var dy := maxf(0,maxf(cell_min.y-hi.y,lo.y-cell_max.y))
+			best = minf(best,Vector2(dx,dy).length())
+	return best
+
+static func obstacle_region(center: Vector2) -> String:
+	return String.chr(97+clampi(floori(center.x/OBSTACLE_REGION_SIZE.x),0,11))+str(clampi(floori(center.y/OBSTACLE_REGION_SIZE.y),0,6)+1)
+
 static func _prepare_grid(id: String) -> void:
 	if _grid_targets.has(id):
 		return
-	var targets: Dictionary = SLOTS.get(id,{}).duplicate()
-	var builds: Dictionary = targets.duplicate()
+	var targets: Dictionary = {}
+	var builds: Dictionary = {}
 	var reasons: Dictionary = {}
 	var routes := routes_for_map(id)
 	if not routes.is_empty():
@@ -212,22 +238,48 @@ static func _prepare_grid(id: String) -> void:
 				var p := grid_cell(key)
 				targets[key] = p
 				var reason := ""
-				if key in GRID_OBSTACLES.get(id,[]):
+				if distance_from_cell_to_routes(p,routes) <= GRID_ROAD_RADIUS:
+					reason = "На дороге"
+				elif obstacle_region(p) in GRID_OBSTACLES.get(id,[]):
 					reason = "Зона препятствия"
-				elif distance_to_routes(p,routes) < GRID_ROUTE_CLEARANCE:
-					reason = "На пути"
-				else:
-					for anchor: Vector2 in SLOTS[id].values():
-						if p.distance_to(anchor) < GRID_ANCHOR_CLEARANCE:
-							reason = "Рядом с площадкой"
-							break
 				if reason.is_empty():
 					builds[key] = p
 				else:
 					reasons[key] = reason
+	# Compatibility for old tutorial/narrative and typed landmark commands:
+	# each old name points into the same cell dictionary, never a second pad.
+	var aliases := {}
+	var assigned := {}
+	for name: String in SLOTS.get(id,{}):
+		var landmark: Vector2 = SLOTS[id][name]
+		var best := INF
+		var nearest := ""
+		for key: String in builds:
+			var d: float = landmark.distance_squared_to(builds[key])
+			if d < best and not assigned.has(key):
+				best = d
+				nearest = key
+		if not nearest.is_empty():
+			aliases[name] = nearest
+			assigned[nearest] = true
 	_grid_targets[id] = targets
 	_grid_builds[id] = builds
 	_grid_reasons[id] = reasons
+	_landmark_aliases[id] = aliases
+
+static func resolve_slot(id: String, slot: String) -> String:
+	_prepare_grid(id)
+	var key := slot.to_lower()
+	return _landmark_aliases[id].get(key,key)
+
+static func landmark_cells(id: String) -> Array:
+	_prepare_grid(id)
+	return _landmark_aliases[id].values()
+
+static func point_to_cell(point: Vector2) -> String:
+	if not Rect2(Vector2.ZERO,Vector2(1280,720)).has_point(point):
+		return ""
+	return String.chr(97+floori(point.x/GRID_SIZE.x))+str(floori(point.y/GRID_SIZE.y)+1)
 
 static func distance_to_routes(point: Vector2, routes: Array) -> float:
 	var answer := INF
@@ -335,21 +387,8 @@ func reset(id: String, difficulty_override := "") -> void:
 	setup_route_layers(id)
 	active_build_slots = build_slots(id)
 	active_target_slots = target_slots(id)
-	for slot: String in active_target_slots:
-		var point: Vector2 = active_target_slots[slot]
-		# A named legacy position targets the nearest lane, but a coordinate
-		# command always refers to the actual selected cell center.
-		var nearest := point
-		if SLOTS[id].has(slot):
-			var distance := INF
-			for path: Path2D in ground_routes:
-				var candidate := path.curve.get_closest_point(point)
-				var d := point.distance_squared_to(candidate)
-				if d < distance:
-					distance = d
-					nearest = candidate
-		marks[slot] = nearest
-	selected = SLOTS[id].keys()[0]
+	marks = active_target_slots.duplicate()
+	selected = resolve_slot(id,SLOTS[id].keys()[0])
 	for key: String in ABILITIES:
 		timers[key] = 0.0
 	active_difficulty_id = next_difficulty
@@ -571,7 +610,7 @@ func speech_activity(level: float) -> void:
 func order(c: Dictionary, voice := false) -> void:
 	if c.get("target") is String:
 		c = c.duplicate()
-		c.target = c.target.to_lower()
+		c.target = resolve_slot(map_id,c.target)
 	if ended or paused or phase == "last_directive" or map_id == "" or c.get("action") == "none":
 		return
 	if not valid(c):
@@ -649,6 +688,7 @@ func clear_skills() -> void:
 		e.marked = 0
 
 func activate_skill(slot_id: String, from_voice: bool) -> void:
+	slot_id = resolve_slot(map_id,slot_id)
 	update_detection()
 	var t: Tower = towers.get(slot_id)
 	if paused or ended or not wave.active or phase == "last_directive":
@@ -688,6 +728,7 @@ func cancel_sale() -> void:
 	sale_time = 0
 
 func maintenance(action: String, slot_id: String) -> void:
+	slot_id = resolve_slot(map_id,slot_id)
 	if paused or ended or phase == "last_directive" or map_id.is_empty():
 		return
 	if action in ["cancel","confirm"]:
@@ -745,6 +786,7 @@ func update_detection() -> void:
 				break
 
 func choose_branch(slot_id: String, branch_id: String) -> bool:
+	slot_id = resolve_slot(map_id,slot_id)
 	var t: Tower = towers.get(slot_id)
 	if paused or ended or wave.index >= wave.limit or not t or t.integrity == 0:
 		message = "Специализация недоступна"

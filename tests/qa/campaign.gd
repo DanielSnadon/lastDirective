@@ -57,7 +57,7 @@ func build_bonus_fixture(id: String) -> void:
 		return
 	check(game.campaign_bonus_progress(id) == 0,"side quest is not granted on launch " + id)
 	game.money = 3000
-	var slots: Array = game.SLOTS[game.map_id].keys()
+	var slots: Array = game.landmark_cells(game.map_id)
 	for i: int in count:
 		game.selected = slots[i]
 		game.issue("build","mg_nest")

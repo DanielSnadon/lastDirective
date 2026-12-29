@@ -66,26 +66,26 @@ func run() -> void:
 		var material := art.landscape.surface.mesh.surface_get_material(0) as StandardMaterial3D
 		check(material and material.albedo_texture == art.backdrop,"art texture is directly UV-mapped to terrain "+id)
 		var position_samples: Array = Battle.ROUTES[id].duplicate()
-		position_samples.append_array(Battle.SLOTS[id].values())
+		position_samples.append_array(Battle.target_slots(id).values())
 		for p: Vector2 in position_samples:
 			var projected: Vector2 = art.camera.unproject_position(art.project_ground(p))
 			check(projected.distance_to(game.board_to_screen(p))<0.1,"mesh/game projection alignment "+id+" "+str(p))
 			check(game.screen_to_board(projected).distance_to(p)<.1,"mesh/game inverse "+id+" "+str(p))
-		for key: String in Battle.SLOTS[id]:
-			var p: Vector2 = Battle.SLOTS[id][key]
+		for key: String in Battle.landmark_cells(id):
+			var p: Vector2 = Battle.build_slots(id)[key]
 			var screen: Vector2 = game.board_to_screen(p)
 			min_slot_y = minf(min_slot_y,screen.y)
 			max_slot_y = maxf(max_slot_y,screen.y)
 			check(bounds.has_point(screen),"projected marker visible: "+id+"/"+key)
-			# Actual input event, not a direct assignment. All six cells of
-			# each map select the same unchanged logical key.
+			# Actual input event, not a direct assignment. All recommended cells of
+			# each map resolve to their exact unique canonical key.
 			game.selected = "__test__"
 			click(game,p)
 			check(game.selected == key,"real projected click: "+id+"/"+key)
 			click_count += 1
 		for p: Vector2 in art.landscape.prop_points:
-			for marker: Vector2 in Battle.SLOTS[id].values():
-				check(p.distance_to(marker)>=78.99,"props clear selectable locations "+id)
+			for marker: Vector2 in Battle.build_slots(id).values():
+				check(p.distance_to(marker)>=42.99,"props clear selectable locations "+id)
 			for i: int in range(Battle.ROUTES[id].size()-1):
 				check(p.distance_to(Geometry2D.get_closest_point_to_segment(p,Battle.ROUTES[id][i],Battle.ROUTES[id][i+1]))>=87.99,"props clear existing route "+id)
 		check(art.landscape.lamps.size()<=3,"bounded nighttime decorative lighting "+id)
@@ -104,12 +104,12 @@ func run() -> void:
 	game.resize()
 	game.reset("river")
 	game.update_board_visuals()
-	click(game,Battle.SLOTS.river.bridge)
-	check(game.selected=="bridge","projected click at resized viewport")
+	click(game,game.active_build_slots[game.resolve_slot("river","bridge")])
+	check(game.selected==game.resolve_slot(game.map_id,"bridge"),"projected click at resized viewport")
 	game.issue("build","mg_nest")
-	check(game.towers.has("bridge"),"actual fictional build at projected slot")
-	var tower = game.towers.bridge
-	check(tower.position == Battle.SLOTS.river.bridge,"logical tower position preserved after visual parenting")
+	check(game.towers.has(game.resolve_slot(game.map_id,"bridge")),"actual fictional build at projected slot")
+	var tower = game.towers[game.resolve_slot(game.map_id,"bridge")]
+	check(tower.position == game.active_build_slots[game.resolve_slot("river","bridge")],"logical tower position preserved after visual parenting")
 	check(tower.get_parent()==game.map_draw and tower.global_position.distance_to(game.to_global(game.board_to_screen(tower.position)))<0.1,"2D cues inherit exact terrain projection")
 	art.update_figures(game.towers,game.units,.1,0.0)
 	var record: Dictionary = art.figures.get(tower.get_instance_id(),{})

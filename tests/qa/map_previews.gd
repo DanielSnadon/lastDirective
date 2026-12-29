@@ -134,17 +134,12 @@ func check_slots() -> void:
 		game.select_map(id)
 		game.choose_mode(false)
 		await process_frame
-		var labels: Array[Rect2] = []
-		for slot: String in game.SLOTS[id]:
-			var logical: Vector2 = game.SLOTS[id][slot]
+		for slot: String in game.landmark_cells(id):
+			var logical: Vector2 = game.active_build_slots[slot]
 			var screen := game.map_ui_point(logical)
-			var r := p.label_rect(screen,game.NAMES[slot],p.state_caption("repair",2,40,100))
-			check(p.FIELD_RECT.encloses(r),"slot name inside scene "+id+"/"+slot)
-			for other: Rect2 in labels:
-				check(not r.intersects(other),"slot names don't overlap "+id+"/"+slot)
-			labels.append(r)
+			check(p.FIELD_RECT.has_point(screen),"coordinate remains inside scene "+id+"/"+slot)
 			press(game.to_global(screen))
-			check(game.selected == slot,"projected pad remains selectable "+id+"/"+slot)
+			check(game.selected == slot,"projected cell remains selectable "+id+"/"+slot)
 		await process_frame
 		check(game.towers.is_empty(),"selection has no gameplay side effects "+id)
 

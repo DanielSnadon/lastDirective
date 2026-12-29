@@ -25,7 +25,7 @@ func press(point: Vector2) -> void:
 		root.push_input(mouse,true)
 
 func click(slot: int, key: String) -> void:
-	var point: Vector2 = game.SLOTS[game.map_id].values()[slot]
+	var point: Vector2 = game.active_build_slots[game.landmark_cells(game.map_id)[slot]]
 	press(game.to_global(game.board_to_screen(point)))
 	game.refresh()
 	var button: Button = game.buttons[key]
@@ -51,16 +51,16 @@ func run() -> void:
 	if not inputs.is_empty():
 		var field: LineEdit = inputs[0]
 		field.emit_signal("text_submitted","Пулемёт на мост")
-		check(game.towers.has("bridge"),"text fallback")
-		print("Text input: ",game.towers.has("bridge"))
+		check(game.towers.has(game.resolve_slot(game.map_id,"bridge")),"text fallback")
+		print("Text input: ",game.towers.has(game.resolve_slot(game.map_id,"bridge")))
 		game.restart()
 	game.command_executed.connect(func(_c: Dictionary) -> void: confirmations += 1)
 	click(0,"mg_nest")
-	check(game.towers.has("bridge"),"mouse build")
-	if not game.towers.has("bridge"):
+	check(game.towers.has(game.resolve_slot(game.map_id,"bridge")),"mouse build")
+	if not game.towers.has(game.resolve_slot(game.map_id,"bridge")):
 		quit(1)
 		return
-	var tower: Node = game.towers.bridge
+	var tower: Node = game.towers[game.resolve_slot(game.map_id,"bridge")]
 	game.diorama.update_figures(game.towers,game.units)
 	var visual: Dictionary = game.diorama.figures[tower.get_instance_id()]
 	var slot: Node3D = visual.slot
@@ -70,7 +70,7 @@ func run() -> void:
 	for i: int in 2:
 		game.issue("upgrade","")
 	game.diorama.update_figures(game.towers,game.units)
-	check(game.money == 40 and confirmations == 4 and game.towers.bridge == tower,"upgrade cap")
+	check(game.money == 40 and confirmations == 4 and game.towers[game.resolve_slot(game.map_id,"bridge")] == tower,"upgrade cap")
 	check(slot == visual.slot and visual.key == "towers/mg_nest_3","stable VisualSlot")
 	click(0,"start")
 	advance(1)
@@ -166,25 +166,28 @@ func check_skills() -> void:
 		game.issue("upgrade","")
 	game.start_wave()
 	game.units[0].progress = 180
-	var first: Node = game.towers.bridge
+	var first: Node = game.towers[game.resolve_slot(game.map_id,"bridge")]
 	game.activate_skill("bridge",false)
-	check(first.burst == 4 and first.recharge == 24 and game.towers.gate.recharge == 0,"independent bursts")
+	check(first.burst == 4 and first.recharge == 24 and game.towers[game.resolve_slot(game.map_id,"gate")].recharge == 0,"independent bursts")
 	game.activate_skill("ford",false)
-	check(game.towers.ford.recharge == 0,"no air target")
+	check(game.towers[game.resolve_slot(game.map_id,"ford")].recharge == 0,"no air target")
 	for i: int in 6:
 		var drone := game.Enemy.new("D")
 		game.air.add_child(drone)
 		drone.progress = 620+i
 		game.units.append(drone)
+	var ordered := game.units.slice(1)
+	var aa: Node = game.towers[game.resolve_slot(game.map_id,"ford")]
+	ordered.sort_custom(func(a: Node,b: Node) -> bool: return aa.position.distance_squared_to(a.position)<aa.position.distance_squared_to(b.position))
 	game.activate_skill("ford",false)
-	check(game.units[1].hp == 90 and game.units[6].hp < 90,"five nearest")
+	check(ordered.slice(0,5).all(func(e: Node) -> bool: return e.hp<90) and ordered[5].hp==90,"five nearest")
 	var tank := game.Enemy.new("T")
 	game.ground.add_child(tank)
 	game.units.append(tank)
 	tank.progress = 500
 	game.activate_skill("mill",false)
 	var initial := tank.hp
-	game.towers.mill.advance_skill(0.8,game.units)
+	game.towers[game.resolve_slot(game.map_id,"mill")].advance_skill(0.8,game.units)
 	check(tank.hp == 650-3*(650-initial) and initial < 650,"mortar sequence")
 	tank.progress = 960
 	game.activate_skill("depot",false)
@@ -200,7 +203,7 @@ func check_maintenance() -> void:
 	game.restart()
 	click(0,"mg_nest")
 	game.issue("upgrade","")
-	var t: Node = game.towers.bridge
+	var t: Node = game.towers[game.resolve_slot(game.map_id,"bridge")]
 	game.start_wave()
 	var e := game.units[0]
 	e.progress = 180
@@ -219,16 +222,16 @@ func check_maintenance() -> void:
 	game.maintenance("demolish","bridge")
 	game.tick(5.1)
 	game.maintenance("confirm","")
-	check(game.towers.has("bridge"),"sale expired")
+	check(game.towers.has(game.resolve_slot(game.map_id,"bridge")),"sale expired")
 	game.maintenance("demolish","bridge")
 	game.maintenance("confirm","")
 	game.maintenance("confirm","")
-	check(not game.towers.has("bridge") and game.money == credits+15,"one refund")
+	check(not game.towers.has(game.resolve_slot(game.map_id,"bridge")) and game.money == credits+15,"one refund")
 	game.restart()
 	click(0,"mg_nest")
 	game.wave.index = game.FINAL_WAVE - 1
 	game.start_wave()
-	var gun: Node = game.towers.bridge
+	var gun: Node = game.towers[game.resolve_slot(game.map_id,"bridge")]
 	gun.damage(20)
 	game.maintenance("repair","bridge")
 	gun.damage(10)

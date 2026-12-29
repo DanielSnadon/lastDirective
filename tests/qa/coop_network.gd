@@ -95,7 +95,7 @@ func run() -> void:
 	check(host.send_command({"slot":"a1","action_key":"build:mg_nest"}) == -1,"host transport cannot masquerade as guest")
 	check(not client.publish_snapshot({"money":99999}),"guest cannot publish snapshot")
 	check(not client.acknowledge(1,true,"fake"),"guest cannot acknowledge command")
-	check(host.publish_snapshot({"map_id":"river","money":300,"base_hp":15,"wave":0,"wave_limit":12,"plan_epoch":plan_epoch,"p1":{"slot":"bridge","ready":false},"p2":{"slot":"a1","ready":false},"towers":[],"enemies":[]}),"host snapshot sent")
+	check(host.publish_snapshot({"map_id":"river","money":300,"base_hp":15,"wave":0,"wave_limit":12,"plan_epoch":plan_epoch,"p1":{"slot":"c4","ready":false},"p2":{"slot":"a1","ready":false},"towers":[],"enemies":[]}),"host snapshot sent")
 	check(await wait_for(func() -> bool: return snapshots.size() == 1),"client receives authoritative snapshot")
 	check(client.last_snapshot.get("money") == 300 and client.last_snapshot.get("p2",{}).slot == "a1","snapshot content")
 	var command := {"slot":"a1","action_key":"build:mg_nest"}
@@ -109,7 +109,7 @@ func run() -> void:
 	check(await wait_for(func() -> bool: return acknowledgements.has(2)),"second ack")
 	check(not acknowledgements[2][0] and spent == 80,"authority rejection honored")
 	check(client.send_command({"slot":"a1","action_key":"money:9999"}) == -1,"reject unsupported command shape")
-	check(client.send_command({"slot":"m8","action_key":"select"}) == -1,"reject invalid canonical slot")
+	check(client.send_command({"slot":"q8","action_key":"select"}) == -1,"reject invalid canonical slot")
 	check(client.send_command({"slot":"a1","action_key":"select","money":100}) == -1,"reject extra fields")
 	# Raw malformed/future/stale-session packets do not enter the game.
 	inject(raw(500,{"slot":"a1","action_key":"select"}))

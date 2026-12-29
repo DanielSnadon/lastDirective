@@ -10,7 +10,7 @@ signal snapshot_received(snapshot: Dictionary)
 signal command_ack(sequence: int, accepted: bool, message: String)
 
 const DEFAULT_PORT := 26840
-const PROTOCOL := 1
+const PROTOCOL := 2 # canonical A1–P9 coordinates differ from the old board
 const SERVER_ID := 1
 const MAX_CLIENT_PACKET := 2048
 const MAX_SNAPSHOT_PACKET := 65536
@@ -23,7 +23,6 @@ const HEARTBEAT_TIMEOUT := 15000
 const MAX_COMMANDS_PER_SECOND := 22
 const TOWER_IDS := ["mg_nest","mortar","aa_gun","at_gun","radar_tower","tesla","sniper"]
 const ABILITY_IDS := ["airstrike","artillery","emp_flare"]
-const NAMED_SLOTS := ["bridge","mill","ford","hill","depot","gate","pier","hangar","beacon","crane","dock","fort"]
 
 var mode := "offline"
 var connected := false
@@ -175,8 +174,8 @@ static func canonical_command(command: Variant) -> bool:
 		return false
 	var slot: String = command.slot
 	var action: String = command.action_key
-	var is_grid := slot.length() == 2 and slot.unicode_at(0) >= 97 and slot.unicode_at(0) <= 108 and slot.unicode_at(1) >= 49 and slot.unicode_at(1) <= 55
-	if slot not in NAMED_SLOTS and not is_grid:
+	var is_grid := slot.length() == 2 and slot.unicode_at(0) >= 97 and slot.unicode_at(0) <= 112 and slot.unicode_at(1) >= 49 and slot.unicode_at(1) <= 57
+	if not is_grid:
 		return false
 	if action in ["select","upgrade","repair","skill","branch:power","branch:speed"]:
 		return true

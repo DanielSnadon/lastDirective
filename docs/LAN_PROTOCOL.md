@@ -11,7 +11,7 @@ are performed. Only connect to people you trust on the same LAN or a private
 virtual LAN. The protocol is not encrypted or authenticated beyond matching
 a transport connection, role, version and random session identifier.
 
-## Wire contract (protocol 1)
+## Wire contract (protocol 2)
 
 All packets are bounded UTF-8 JSON dictionaries. ENet reliably orders them on
 one channel. A guest connects, sends a hello, and receives a welcome with a
@@ -23,6 +23,10 @@ connection has a new session and a new command sequence starting at 1.
 - Host -> guest: authoritative snapshot, plus acknowledgement for each order.
   A duplicate order repeats its acknowledgement without executing again.
 - Either side: heartbeat and explicit goodbye.
+
+Protocol 2 uses the single 16×9 virtual grid, lowercase ASCII addresses a1–p9.
+The older named pads and 12×7-grid semantics are not accepted; mixed protocol
+versions are rejected before sharing a match.
 
 Client commands are limited to known virtual map addresses and in-game action
 keys: select, build, upgrade, branch, repair, skill, and support. Actual

@@ -1,7 +1,7 @@
 extends RefCounted
-## Exact finite board vocabulary, solely for the fictional game's 12x7 cells.
+## Exact finite board vocabulary, solely for the fictional game's 16x9 cells.
 ## Sound aliases are curated and one-to-one. Never approximate a letter or row.
-const COLUMNS := "abcdefghijkl"
+const COLUMNS := "abcdefghijklmnop"
 const LETTERS := {
 	"a":"a","а":"a","эй":"a","ей":"a",
 	"b":"b","б":"b","бэ":"b","бе":"b","би":"b","в":"b","вэ":"b","ве":"b",
@@ -15,6 +15,17 @@ const LETTERS := {
 	"j":"j","джей":"j","джэй":"j","жей":"j",
 	"k":"k","к":"k","ка":"k","кей":"k","кэй":"k",
 	"l":"l","л":"l","эль":"l","эл":"l","ел":"l",
+	"m":"m","м":"m","эм":"m","эмм":"m",
+	"n":"n","эн":"n",
+	"o":"o","о":"o","оу":"o",
+	"p":"p","п":"p","пи":"p","пэ":"p",
+}
+# Longer alternatives are accepted only after an explicit cell marker;
+# they are not ordinary standalone targets or arbitrary name aliases.
+const SPELLING := {
+	"альфа":"a","браво":"b","чарли":"c","дельта":"d","дима":"d",
+	"эхо":"e","фокстрот":"f","гольф":"g","отель":"h","индия":"i","джульетта":"j",
+	"кило":"k","лима":"l","майк":"m","ноябрь":"n","оскар":"o","папа":"p",
 }
 const ROWS := {
 	"1":"1","один":"1","одна":"1","первый":"1","первая":"1","первую":"1","первом":"1",
@@ -24,13 +35,15 @@ const ROWS := {
 	"5":"5","пять":"5","пятый":"5","пятая":"5","пятую":"5","пятом":"5",
 	"6":"6","шесть":"6","шестой":"6","шестая":"6","шестую":"6","шестом":"6",
 	"7":"7","семь":"7","седьмой":"7","седьмая":"7","седьмую":"7","седьмом":"7",
+	"8":"8","восемь":"8","восьмой":"8","восьмая":"8","восьмую":"8","восьмом":"8",
+	"9":"9","девять":"9","девятый":"9","девятая":"9","девятую":"9","девятом":"9",
 }
 const MARKERS := ["позиция","позицию","позиции","позицию","клетка","клетку","клетке","клетки","ячейка","ячейку","ячейке","ячейки","точка","точку","точке","координата","координату","координате","координаты","сектор","секторе","сектору"]
-const OUTSIDE_LETTERS := ["эм","эмм","эн","оу","пи","кью","эр","эсс","ти","ю","ви","дабл ю","икс","уай","зед","зи","зет","м","п","р","т","ш","щ","й","у","з","ч","ж","ю","я"]
-const OUTSIDE_ROWS := ["ноль","восемь","девять","десять","одиннадцать","двенадцать","восьмой","девятый","десятый"]
+const OUTSIDE_LETTERS := ["кью","эр","эсс","ти","ю","ви","дабл ю","икс","уай","зед","зи","зет","р","т","ш","щ","й","у","з","ч","ж","ю","я"]
+const OUTSIDE_ROWS := ["ноль","десять","одиннадцать","двенадцать","десятый"]
 
 static func is_id(value: String) -> bool:
-	return value.length() == 2 and value[0] in COLUMNS and value[1] in "1234567"
+	return value.length() == 2 and value[0] in COLUMNS and value[1] in "123456789"
 
 
 static func resolve(phrase: String, allow_marker := true) -> String:
@@ -49,19 +62,24 @@ static func resolve(phrase: String, allow_marker := true) -> String:
 		return ""
 	var compact := "".join(words).replace("|", "")
 	var matches := {}
-	for letter: String in LETTERS:
-		if not compact.begins_with(letter):
-			continue
-		var tail := compact.trim_prefix(letter)
-		if not ROWS.has(tail):
-			continue
-		# «и два» is a conjunction or English E/I ambiguity, not a
-		# uniquely spoken I. Use «ай два», i2 or written «и2» instead.
-		# The B glyph В is accepted attached to the row or spoken «вэ»;
-		# ordinary «в два» is a time phrase, not enough to name B.
-		if letter in ["и","в"] and not (words.size() == 1 and tail.length() == 1 and tail in "1234567"):
-			continue
-		matches[LETTERS[letter] + ROWS[tail]] = true
+	var vocabulary: Dictionary = LETTERS.duplicate() if marked else LETTERS
+	if marked:
+		vocabulary.merge(SPELLING)
+	for letter: String in vocabulary:
+		var candidates: Array[String] = []
+		if compact.begins_with(letter):
+			candidates.append(compact.trim_prefix(letter))
+		if compact.ends_with(letter):
+			candidates.append(compact.trim_suffix(letter))
+		for tail: String in candidates:
+			if not ROWS.has(tail):
+				continue
+			# «и два», «в два», «о два» are ordinary function words.
+			# An unambiguous English letter name or compact number+glyph
+			# avoids claiming a coordinate from a loose conjunction.
+			if letter in ["и","в","о"] and not (words.size() == 1 and tail.length() == 1 and tail in "123456789"):
+				continue
+			matches[vocabulary[letter] + ROWS[tail]] = true
 	return str(matches.keys()[0]) if matches.size() == 1 else ""
 
 
@@ -77,10 +95,11 @@ static func canonicalize(phrase: String) -> String:
 			i += 1
 			continue
 		var used := 0
-		# Consume only complete letter+row vocabulary; never a substring.
+		# Consume only complete letter+row or row+letter vocabulary; never a substring.
 		# Keep designators in the sentence for explicit cell selection.
 		for count: int in range(mini(4,words.size()-i),0,-1):
-			var value := resolve(" ".join(words.slice(i,i+count)),false)
+			var candidate := " ".join(words.slice(i,i+count))
+			var value := resolve((words[i-1]+" "+candidate) if i > 0 and words[i-1] in MARKERS else candidate, i > 0 and words[i-1] in MARKERS)
 			if value != "":
 				result.append(value)
 				used = count
@@ -118,7 +137,11 @@ static func resembles(phrase: String) -> bool:
 				var tail := compact.trim_prefix(alias)
 				if tail.is_valid_int() or tail in OUTSIDE_ROWS or ROWS.has(tail):
 					return true
-		# Latin letters outside A-L (e.g. m3 or z2) must not be guessed.
-		if compact.length() > 1 and compact[0] in "mnopqrstuvwxyz" and compact.substr(1).is_valid_int():
+			if compact.ends_with(alias):
+				var head := compact.trim_suffix(alias)
+				if head.is_valid_int() or head in OUTSIDE_ROWS or ROWS.has(head):
+					return true
+		# Latin letters outside A-P (e.g. q3 or z2) must not be guessed.
+		if compact.length() > 1 and compact[0] in "qrstuvwxyz" and compact.substr(1).is_valid_int():
 			return true
 	return false

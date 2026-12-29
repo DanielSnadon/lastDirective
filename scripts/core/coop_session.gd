@@ -20,8 +20,11 @@ func begin(game: Node) -> void:
 	clear_ready()
 	last_result = ""
 	slot_ids.clear()
-	for id: String in game.target_slots(game.map_id):
+	for id: String in game.landmark_cells(game.map_id):
 		slot_ids.append(id)
+	for id: String in game.target_slots(game.map_id):
+		if id not in slot_ids:
+			slot_ids.append(id)
 	slot = slot_ids[1] if slot_ids.size() > 1 else slot_ids[0]
 	action_key = options_for(game)[0]
 	var connected := Input.get_connected_joypads()

@@ -29,14 +29,16 @@ func signature(items: Array) -> Array[String]:
 
 func run() -> void:
 	# Full board, every ASCII coordinate and canonical spoken alias.
-	var spoken_columns := ["а","бэ","си","дэ","е","эф","джи","эйч","ай","джей","ка","эль"]
-	var spoken_rows := ["один","два","три","четыре","пять","шесть","семь"]
-	for column: int in 12:
-		for row: int in 7:
-			var cell := "abcdefghijkl"[column]+str(row+1)
+	var spoken_columns := ["а","бэ","си","дэ","е","эф","джи","эйч","ай","джей","ка","эль","эм","эн","оу","пи"]
+	var spoken_rows := ["один","два","три","четыре","пять","шесть","семь","восемь","девять"]
+	for column: int in 16:
+		for row: int in 9:
+			var cell := "abcdefghijklmnop"[column]+str(row+1)
 			var said: String = spoken_columns[column]+" "+spoken_rows[row]
 			check(parser.coordinate_id(cell.to_upper()) == cell,"Canonical "+cell)
 			check(parser.coordinate_id(said) == cell,"Spoken "+said)
+			check(parser.coordinate_id(spoken_rows[row]+" "+spoken_columns[column]) == cell,"Reverse spoken "+said)
+			check(parser.coordinate_id(str(row+1)+cell[0]) == cell,"Reverse written "+cell)
 			for map: String in ["river","port","forest"]:
 				var commands := parser.parse_utterance("пулемёт на "+said,map)
 				check(signature(commands) == ["build:"+cell+":mg_nest"],map+" builds "+said)
@@ -48,6 +50,10 @@ func run() -> void:
 	var examples := [
 		["поставь радар на вэ два", ["build:b2:radar_tower"]],
 		["позиция c3", ["select:c3"]],
+		["клетка 6D", ["select:d6"]],
+		["клетка шесть дэ", ["select:d6"]],
+		["позиция девять пи", ["select:p9"]],
+		["поставь радар на восемь эн", ["build:n8:radar_tower"]],
 		["пулемёт на В2", ["build:b2:mg_nest"]],
 		["пулемёт на х2", ["build:h2:mg_nest"]],
 		["пулемёт на и3", ["build:i3:mg_nest"]],
@@ -80,14 +86,14 @@ func run() -> void:
 	check(strict.action == "build" and strict.target == "a1", "Legacy strict entry accepts coordinate")
 	check(parser.tactical("позиция си три","port") == ["select","c3"],"Legacy tactic entry accepts coordinate")
 	check(parser.maintenance("почини бэ два","river").get("slot_id","") == "b2","Legacy maintenance entry accepts coordinate")
-	var rejected := ["пулемёт на a8","пулемёт на m2","пулемёт на о два","пулемёт на бэ","пулемёт на два",
+	var rejected := ["пулемёт на a10","пулемёт на q2","пулемёт на о два","пулемёт на бэ","пулемёт на два",
 		"пулемёт на бэ или вэ два","пулемёт на а один два","пулемёт на а один или си три","пулемёт на a1 и b2","пулемёт на a1 и z9",
 		"пулемёт на a1 и бэ","пулемёт на a1 и один","пулемёт на в два","пулемёт на и два","пулемёт на и один",
-		"пулемёт на A01","пулемёт на A11","пулемёт на B0","пулемёт на C9","пулемёт на a1b2","а один","a1",
+		"пулемёт на A01","пулемёт на A11","пулемёт на B0","пулемёт на C10","пулемёт на a1b2","а один","a1",
 		"сегодня позиция c3 выглядит хорошо","на a1","не пулемёт на а один","неулучшиаодин","пулемёт на неаодин",
 		"пулемёт на a1 работает хорошо","он сказал поставь пулемёт на а один","у нас на a1 стоит пулемёт","пулемёт на бэ вэ два",
-		"позиция а один второй","пулемёт на дж два","пулемёт на бэ восемь","пулемёт на x9","пулемёт на а один и м четыре",
-		"пулемёт на мост и бэ восемь","снеси a1 и подтверди снос","начни волну и a8","улучши m2","позиция l8","залп на a0"]
+		"позиция а один второй","пулемёт на дж два","пулемёт на бэ десять","пулемёт на x9","пулемёт на а один и кью четыре",
+		"пулемёт на мост и бэ десять","снеси a1 и подтверди снос","начни волну и a10","улучши q2","позиция l10","залп на a0"]
 	for s: String in rejected:
 		check(parser.parse_utterance(s,"river",false).is_empty(),"Reject "+s)
 		check(parser.parse_utterance(s,"port",true).is_empty(),"Combat reject "+s)
@@ -127,7 +133,7 @@ func run() -> void:
 	check(events == ["speech:none::","select:h7"],"Split explicit selection")
 	events.clear()
 	voice._on_final(1.0,"пулемёт",voice._generation)
-	voice._on_final(1.0,"а восемь",voice._generation)
+	voice._on_final(1.0,"а десять",voice._generation)
 	check(events == ["speech:none::","speech:none::"],"Invalid row never spends")
 	events.clear()
 	voice._on_final(1.0,"пулемёт",voice._generation)

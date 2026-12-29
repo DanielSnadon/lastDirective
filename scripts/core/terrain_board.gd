@@ -101,29 +101,30 @@ func make_surface(texture: Texture2D, fallback_color: Color) -> MeshInstance3D:
 	result.mesh = mesh
 	return result
 
-func road_layer(route: Array, diameter: float, y: float, color: Color, label: String) -> void:
+func road_layer(routes: Array, diameter: float, y: float, color: Color, label: String) -> void:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
-	for i: int in range(route.size()-1):
-		var a: Vector2 = route[i]
-		var b: Vector2 = route[i+1]
-		var side := (b-a).normalized().orthogonal()*diameter*50.0
-		# Clamp only decorative mesh vertices to board extents. Gameplay route
-		# endpoints and curves remain exactly as before.
-		var q := [a+side,a-side,b-side,b+side]
-		var ix := [0,1,2,0,2,3]
-		for idx: int in ix:
-			var v: Vector2 = q[idx]
-			vertices.append(world(Vector2(clampf(v.x,0,1280),clampf(v.y,0,720)),y))
-			normals.append(Vector3.UP)
-	# Rounded bevel-like corners hide discontinuities at successive segments.
-	for p: Vector2 in route:
-		for i: int in 18:
-			var a := p+Vector2.RIGHT.rotated(TAU*i/18.0)*diameter*50.0
-			var b := p+Vector2.RIGHT.rotated(TAU*(i+1)/18.0)*diameter*50.0
-			for v: Vector2 in [p,a,b]:
+	for route: Array in routes:
+		for i: int in range(route.size()-1):
+			var a: Vector2 = route[i]
+			var b: Vector2 = route[i+1]
+			var side := (b-a).normalized().orthogonal()*diameter*50.0
+			# Clamp only decorative mesh vertices to board extents. Gameplay route
+			# endpoints and curves remain exactly as before.
+			var q := [a+side,a-side,b-side,b+side]
+			var ix := [0,1,2,0,2,3]
+			for idx: int in ix:
+				var v: Vector2 = q[idx]
 				vertices.append(world(Vector2(clampf(v.x,0,1280),clampf(v.y,0,720)),y))
 				normals.append(Vector3.UP)
+		# Rounded bevel-like corners hide discontinuities at successive segments.
+		for p: Vector2 in route:
+			for i: int in 18:
+				var a := p+Vector2.RIGHT.rotated(TAU*i/18.0)*diameter*50.0
+				var b := p+Vector2.RIGHT.rotated(TAU*(i+1)/18.0)*diameter*50.0
+				for v: Vector2 in [p,a,b]:
+					vertices.append(world(Vector2(clampf(v.x,0,1280),clampf(v.y,0,720)),y))
+					normals.append(Vector3.UP)
 	if vertices.is_empty():
 		return
 	var arrays := []
@@ -206,10 +207,8 @@ func safe_point(p: Vector2, routes: Array, slots: Dictionary, spacing := 53.0) -
 				return false
 	for key: String in slots:
 		var marker: Vector2 = slots[key]
-		# Grid centres are more numerous than named pads. Leave enough visual
-		# clearance around both; scenery can live in corners of a legal cell.
-		var radius := 79.0 if key.length() != 2 else 43.0
-		if p.distance_to(marker) < radius:
+		# Keep the visible centre of each legal tile clear of scenery.
+		if p.distance_to(marker) < 43.0:
 			return false
 	for other: Vector2 in prop_points:
 		if p.distance_to(other) < spacing:
@@ -308,15 +307,12 @@ func create(region: String, texture: Texture2D, routes: Array, slots: Dictionary
 	paths = Node3D.new()
 	paths.name = "RaisedRoads"
 	terrain.add_child(paths)
-	# Separate meshes for every supplied lane. Primary road retains the
-	# original colour; the secondary lanes are slightly cooler and narrower.
-	for lane: int in routes.size():
-		var route: Array = routes[lane]
-		var hue := road if lane==0 else road.lerp(Color("9da6a1"),.34)
-		var width := 1.0 if lane==0 else .90
-		road_layer(route,.64*width,.008+lane*.0004,hue.darkened(.38),"RoadBevel%d" % lane)
-		road_layer(route,.54*width,.014+lane*.0004,hue.darkened(.11),"RoadEdge%d" % lane)
-		road_layer(route,.44*width,.020+lane*.0004,hue,"RoadSurface%d" % lane)
+	# One shared surface/material for all lanes and joins. Each road layer
+	# spans every route at the same elevation, so junctions no longer show
+	# a stacked grey shoulder across the primary road.
+	road_layer(routes,.64,.008,road.darkened(.38),"RoadBevel")
+	road_layer(routes,.54,.014,road.darkened(.11),"RoadEdge")
+	road_layer(routes,.44,.020,road,"RoadSurface")
 	if region == "river":
 		make_bridge()
 	props = Node3D.new()
@@ -354,6 +350,7 @@ func create(region: String, texture: Texture2D, routes: Array, slots: Dictionary
 	decor_count = added
 	# Painted lane accents as shared tiny geometry on all paths; no gameplay
 	# geometry is duplicated or approximated here.
+	var lane_accents: Array[Vector2] = []
 	for route: Array in routes:
 		for i: int in range(route.size()-1):
 			var a: Vector2 = route[i]
@@ -364,7 +361,14 @@ func create(region: String, texture: Texture2D, routes: Array, slots: Dictionary
 				var p := a+heading*float(j)
 				if p.x<12 or p.x>1268 or p.y<12 or p.y>708 or (region=="river" and p.x>565 and p.x<635 and p.y>295 and p.y<415):
 					continue
-				append_prop("strip",world(p,.029),Vector3.ONE,-heading.angle()+PI/2,road.darkened(.3))
+				var overlap := false
+				for previous: Vector2 in lane_accents:
+					if p.distance_to(previous)<23:
+						overlap = true
+						break
+				if not overlap:
+					lane_accents.append(p)
+					append_prop("strip",world(p,.029),Vector3.ONE,-heading.angle()+PI/2,road.darkened(.3))
 	flush_props()
 	# Two or three tiny lanterns at non-interactive scenic positions. Their
 	# warm, non-shadow-casting glow grows during the visual night transition.

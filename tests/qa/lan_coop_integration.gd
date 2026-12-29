@@ -137,26 +137,26 @@ func run() -> void:
 	var panel: Window = guest.coop_lan.panel
 	check(await until(func() -> bool: return panel.snapshot.get("map_id","")=="river"),"actual tactical panel renders authoritative snapshot")
 	check(panel.stats.text.contains(str(host.money)) and panel.slot_picker.item_count == host.target_slots(host.map_id).size(),"panel shows real economy and all map cells")
-	# The initial P2 selection is mill. Click another named anchor first,
+	# The initial P2 selection is mill. Click another coordinate cell first,
 	# then click mill through the actual tactical Control hit-test.
-	panel_select("ford")
-	check(await until(func() -> bool: return host.coop.slot=="ford" and panel.selected_slot=="ford"),"guest board click selects a real named pad")
-	panel_select("mill")
-	check(await until(func() -> bool: return host.coop.slot=="mill" and panel.selected_slot=="mill"),"guest board click changes independent P2 cursor")
-	check(host.selected == "bridge","guest cursor leaves host P1 unchanged")
+	panel_select(host.resolve_slot(host.map_id,"ford"))
+	check(await until(func() -> bool: return host.coop.slot==host.resolve_slot(host.map_id,"ford") and panel.selected_slot==host.resolve_slot(host.map_id,"ford")),"guest board click selects a real coordinate cell")
+	panel_select(host.resolve_slot(host.map_id,"mill"))
+	check(await until(func() -> bool: return host.coop.slot==host.resolve_slot(host.map_id,"mill") and panel.selected_slot==host.resolve_slot(host.map_id,"mill")),"guest board click changes independent P2 cursor")
+	check(host.selected == host.resolve_slot(host.map_id,"bridge"),"guest cursor leaves host P1 unchanged")
 	check(panel.action_picker.selected >= 0 and panel.action_picker.get_item_metadata(panel.action_picker.selected)=="build:mg_nest","guest action picker presents legal first purchase")
 	panel_button(panel.apply_button)
-	check(await until(func() -> bool: return host.towers.has("mill") and panel.snapshot.get("towers",[]).size()==2),"actual guest Apply button builds host tower")
+	check(await until(func() -> bool: return host.towers.has(host.resolve_slot(host.map_id,"mill")) and panel.snapshot.get("towers",[]).size()==2),"actual guest Apply button builds host tower")
 	check(host.money == initial-2*mg_cost,"remote P2 purchase executed by authoritative host")
 	var seq: int
 	check(await until(sync_amount),"remote purchase confirmed in actual guest snapshot")
 	var prior: int = host.money
-	seq = await submit("mill","build:mg_nest")
-	check(not accepted(seq) and host.money == prior and host.towers["mill"].profile.level == 0,"duplicate/stale occupied build cannot double-spend or upgrade")
+	seq = await submit(host.resolve_slot(host.map_id,"mill"),"build:mg_nest")
+	check(not accepted(seq) and host.money == prior and host.towers[host.resolve_slot(host.map_id,"mill")].profile.level == 0,"duplicate/stale occupied build cannot double-spend or upgrade")
 	check(guest.coop_lan.network.last_snapshot.get("towers",[]).size()==2,"guest sees both confirmed towers")
 	var grid := ""
 	for id: String in host.build_slots(host.map_id):
-		if not host.SLOTS[host.map_id].has(id):
+		if not host.towers.has(id):
 			grid = id
 			break
 	check(not grid.is_empty(),"map supplies legal coordinate-grid build slots")

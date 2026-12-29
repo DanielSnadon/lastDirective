@@ -51,15 +51,7 @@ class RemoteBoard extends Control:
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not map_id.is_empty() and board_rect().has_point(event.position):
 			var logical: Vector2 = (event.position-board_rect().position)/board_rect().size*BOARD_SIZE
-			# Named pads keep precedence over nearby selectable grid cells.
-			for key: String in Maps.SLOTS.get(map_id,{}):
-				if logical.distance_to(targets[key]) < 45:
-					chosen.emit(key)
-					accept_event()
-					return
-			var col := clampi(int(logical.x/Maps.GRID_SIZE.x),0,Maps.GRID_COLUMNS-1)
-			var row := clampi(int(logical.y/Maps.GRID_SIZE.y),0,Maps.GRID_ROWS-1)
-			chosen.emit("%s%d" % [String.chr(97+col),row+1])
+			chosen.emit(Maps.point_to_cell(logical))
 			accept_event()
 
 	func _draw() -> void:
@@ -77,30 +69,26 @@ class RemoteBoard extends Control:
 			var center: Vector2 = targets[key]
 			var a := point(center-Maps.GRID_SIZE*.5)
 			var cell_rect := Rect2(a,Maps.GRID_SIZE*factor).grow(-1)
-			draw_rect(cell_rect,Color("8ac5a21a") if legal.has(key) else Color("10242b86"))
-		for i: int in routes.size():
+			if Maps.block_reason(map_id,key) != "На дороге":
+				draw_rect(cell_rect,Color("8ac5a21a") if legal.has(key) else Color("10242b86"))
+		var projected_lanes: Array[PackedVector2Array] = []
+		for route: Array in routes:
 			var coords := PackedVector2Array()
-			for q: Vector2 in routes[i]:
+			for q: Vector2 in route:
 				coords.append(point(q))
-			draw_polyline(coords,Color("15282f"),maxf(5,38*factor),true)
-			draw_polyline(coords,Color("b8a77c") if i == 0 else Color("829ba5"),maxf(3,24*factor),true)
+			projected_lanes.append(coords)
+		for coords: PackedVector2Array in projected_lanes:
+			draw_polyline(coords,Color("15282f"),maxf(5,64*factor),true)
+		for coords: PackedVector2Array in projected_lanes:
+			draw_polyline(coords,Color("b8a77c"),maxf(3,44*factor),true)
 			draw_circle(coords[0],maxf(4,9*factor),Color("e79880"))
 		for key: String in targets:
 			if Maps.grid_cell(key).x < 0:
 				continue
 			var center: Vector2 = targets[key]
-			var near_anchor := false
-			for anchor: Vector2 in Maps.SLOTS[map_id].values():
-				if center.distance_to(anchor) < 56:
-					near_anchor = true
-					break
-			if not near_anchor:
-				draw_string(ThemeDB.fallback_font,point(center)+Vector2(-13,4),key.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,26,11,PAPER if legal.has(key) else Color("819397"))
-		for key: String in Maps.SLOTS[map_id]:
-			var center := point(targets[key])
-			draw_circle(center,7,Color("102a32"))
-			draw_arc(center,8,0,TAU,24,GOLD,1.5,true)
-			draw_string(ThemeDB.fallback_font,center+Vector2(-38,22),Maps.slot_label(key),HORIZONTAL_ALIGNMENT_CENTER,76,11,GOLD)
+			if legal.has(key) or Maps.block_reason(map_id,key) != "На дороге":
+				draw_string(ThemeDB.fallback_font,point(center)+Vector2(-13,4),key.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,26,10,PAPER if legal.has(key) else Color("819397"))
+
 		var tower_state: Variant = state.get("towers",[])
 		if tower_state is Array:
 			for t: Variant in tower_state:

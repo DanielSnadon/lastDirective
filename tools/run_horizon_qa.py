@@ -66,6 +66,8 @@ SUITES = (
     Suite("coop_network", "tests/qa/coop_network.gd", r"LAN two ENet peers:.*failures:\s*0"),
     Suite("coop_remote_panel", "tests/qa/coop_remote_panel.gd", r"LAN remote panel:.*failures:\s*0"),
     Suite("lan_coop_integration", "tests/qa/lan_coop_integration.gd", r"LAN co-op integration:.*failures:\s*0"),
+    Suite("sprint16_input", "tests/qa/sprint16_input.gd", r"Sprint 16 input-grid checks:.*failures:\s*0"),
+    Suite("voice_constrained", "tests/voice/speech_fusion.gd", r"Constrained voice checks:.*failures:\s*0"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

@@ -37,10 +37,10 @@ func press_button(key: String) -> void:
 
 func check_own_view(label: String) -> void:
 	check(not game.rival_map_view and not game.orders_tab and game.map_draw.visible and not game.buttons.sendI.visible,label+" state")
-	var slot: String = game.SLOTS[game.map_id].keys().back()
+	var slot: String = game.landmark_cells(game.map_id).back()
 	if game.selected == slot:
-		slot = game.SLOTS[game.map_id].keys().front()
-	click(game.to_global(game.board_to_screen(game.SLOTS[game.map_id][slot])))
+		slot = game.landmark_cells(game.map_id).front()
+	click(game.to_global(game.board_to_screen(game.active_build_slots[slot])))
 	check(game.selected == slot,label+" restored actual board hit")
 	check(game.buttons.mg_nest.visible,label+" restored tower button")
 

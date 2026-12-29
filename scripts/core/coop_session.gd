@@ -106,8 +106,11 @@ func cycle_action(game: Node, direction: int) -> void:
 	last_result = ""
 
 func action_caption(game: Node) -> String:
-	var type := action_key.get_slice(":",0)
-	var key := action_key.get_slice(":",1)
+	return action_caption_for(game,action_key)
+
+func action_caption_for(game: Node, action: String) -> String:
+	var type := action.get_slice(":",0)
+	var key := action.get_slice(":",1)
 	var tower: Variant = game.towers.get(slot)
 	match type:
 		"build":

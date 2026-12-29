@@ -4,6 +4,8 @@ extends Node
 const DEFAULT_PORT := 26840
 const NETWORK_PATH := "res://scripts/core/coop_network.gd"
 const PANEL_PATH := "res://scripts/core/coop_remote_panel.gd"
+const Phone := preload("coop_phone_http.gd")
+var phone: Node
 var game: Node
 var network: Node
 var panel: Node
@@ -16,6 +18,11 @@ var _elapsed := 0.0
 
 func bind(owner: Node) -> void:
 	game = owner
+	phone = Phone.new()
+	phone.name = "CoopPhoneHTTP"
+	add_child(phone)
+	phone.bind(game)
+	phone.connection_changed.connect(_connection_changed)
 	if not ResourceLoader.exists(NETWORK_PATH) or not ResourceLoader.exists(PANEL_PATH):
 		return
 	var transport_script := load(NETWORK_PATH) as Script
@@ -44,10 +51,15 @@ func hide_lobby() -> void:
 	if is_instance_valid(lobby):
 		lobby.hide()
 
+func is_network_host() -> bool:
+	return mode in ["host","phone"]
+
 func host_waiting() -> bool:
-	return mode == "host" and not connected
+	return is_network_host() and not connected
 
 func host_status() -> String:
+	if mode == "phone":
+		return "Телефон · P2 подключён" if connected else "Телефон · %s · PIN %s" % [phone.url(),phone.pin]
 	return "LAN · P2 подключён" if connected else "LAN · порт %d · ожидание P2" % port
 
 func open() -> void:
@@ -57,9 +69,9 @@ func open() -> void:
 	if is_instance_valid(lobby):
 		lobby.queue_free()
 	lobby = AcceptDialog.new()
-	var content: VBoxContainer = game.configure_dialog(lobby,"LAN · Кооператив P1/P2","Назад",Vector2i(700,420))
+	var content: VBoxContainer = game.configure_dialog(lobby,"Сеть · Кооператив P1/P2","Назад",Vector2i(700,620))
 	var desc := Label.new()
-	desc.text = "Хост создаёт общую оборону; гость управляет P2 на отдельном экране. Хост владеет бюджетом, волнами и состоянием игры. Для Hamachi подключитесь к одной сети и укажите IPv4 хоста."
+	desc.text = "ПК + ПК: LAN / Hamachi, UDP. Для телефона ниже откройте локальный браузерный пульт (TCP). В обоих вариантах хост владеет общей игрой."
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(desc)
 	var address := LineEdit.new()
@@ -91,6 +103,44 @@ func open() -> void:
 	join_button.text = "Присоединиться · P2"
 	join_button.custom_minimum_size.y = 42
 	content.add_child(join_button)
+	var separator := HSeparator.new()
+	content.add_child(separator)
+	var phone_title := Label.new()
+	phone_title.text = "ПК + телефон · браузерный пульт"
+	phone_title.add_theme_font_size_override("font_size",19)
+	content.add_child(phone_title)
+	var phone_desc := Label.new()
+	phone_desc.text = "Подключите телефон к той же доверенной Wi-Fi/LAN. Выберите локальный IPv4 компьютера, затем откройте показанный адрес в браузере телефона и введите PIN. Без установки и внешнего сервера."
+	phone_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(phone_desc)
+	var ip_picker := OptionButton.new()
+	ip_picker.name = "PhoneAddress"
+	var choices: Array[String] = Phone.local_addresses()
+	for ip: String in choices:
+		ip_picker.add_item(ip)
+	if choices.is_empty():
+		ip_picker.add_item("Нет частного IPv4")
+		ip_picker.disabled = true
+	content.add_child(ip_picker)
+	var phone_port := SpinBox.new()
+	phone_port.name = "PhonePort"
+	phone_port.min_value = 1024
+	phone_port.max_value = 65535
+	phone_port.value = Phone.DEFAULT_PORT
+	phone_port.rounded = true
+	var tcp_row := HBoxContainer.new()
+	var tcp_caption := Label.new()
+	tcp_caption.text = "TCP-порт"
+	tcp_row.add_child(tcp_caption)
+	phone_port.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tcp_row.add_child(phone_port)
+	content.add_child(tcp_row)
+	var phone_button := Button.new()
+	phone_button.name = "HostPhone"
+	phone_button.text = "Создать пульт телефона · P1"
+	phone_button.custom_minimum_size.y = 42
+	phone_button.disabled = choices.is_empty()
+	content.add_child(phone_button)
 	status_label = Label.new()
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.text = "Друг вводит адрес хоста и тот же порт. Подключение только по вашему нажатию."
@@ -103,7 +153,13 @@ func open() -> void:
 		var result := join_host(address.text.strip_edges(),int(number.value))
 		if result != OK:
 			status_label.text = "Не удалось подключиться: "+error_string(result))
-	lobby.popup_centered(game.bounded_dialog_size(Vector2i(700,420)))
+	phone_button.pressed.connect(func() -> void:
+		if ip_picker.selected < 0 or choices.is_empty():
+			return
+		var result := start_phone(int(phone_port.value),choices[ip_picker.selected])
+		if result != OK:
+			status_label.text = "Не удалось открыть пульт: "+error_string(result))
+	lobby.popup_centered(game.bounded_dialog_size(Vector2i(700,620)))
 
 func start_host(requested_port := DEFAULT_PORT, bind_address := "*") -> Error:
 	if not available() or not game.in_menu or game.menu_page != "quick":
@@ -121,6 +177,33 @@ func start_host(requested_port := DEFAULT_PORT, bind_address := "*") -> Error:
 	game.message = host_status()
 	_publish()
 	return OK
+
+func start_phone(requested_port := Phone.DEFAULT_PORT, bind_address := "") -> Error:
+	if not is_instance_valid(phone) or not game.in_menu or game.menu_page != "quick":
+		return ERR_UNAVAILABLE
+	stop()
+	mode = "phone"
+	var result: Error = phone.start_host(requested_port,bind_address)
+	if result != OK:
+		mode = ""
+		return result
+	hide_lobby()
+	game.set_coop_mode()
+	game.choose_mode(false)
+	game.message = host_status()
+	game.refresh()
+	game.queue_redraw()
+	return OK
+
+
+func reset_phone_pairing() -> bool:
+	if mode != "phone" or connected or not phone.reset_pairing():
+		return false
+	game.message = host_status()
+	game.refresh()
+	game.queue_redraw()
+	return true
+
 
 func join_host(address: String, requested_port := DEFAULT_PORT) -> Error:
 	if not available() or not game.in_menu or address.is_empty():
@@ -150,7 +233,9 @@ func stop() -> void:
 		panel.hide()
 	if is_instance_valid(network):
 		network.stop()
-	if previous == "host" and game.coop.active:
+	if is_instance_valid(phone):
+		phone.stop()
+	if previous in ["host","phone"] and game.coop.active:
 		game.coop.clear_ready()
 
 func _guest_closed() -> void:
@@ -162,7 +247,7 @@ func _guest_closed() -> void:
 func _connection_changed(value: bool, detail: String) -> void:
 	var before := connected
 	connected = value
-	if mode != "host" or not game.coop.active:
+	if not is_network_host() or not game.coop.active:
 		return
 	if before != connected:
 		game.coop.clear_ready()

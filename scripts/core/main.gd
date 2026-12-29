@@ -156,7 +156,7 @@ func _ready() -> void:
 	button("directive","Огонь по своим координатам",435,414,410,request_directive)
 	button("voice","Играть с голосом",420,570,365,choose_mode.bind(true))
 	button("silent","Играть без голоса",815,570,365,choose_mode.bind(false))
-	button("coop_lan","LAN · Хост / Гость",420,570,365,coop_lan.open)
+	button("coop_lan","Сеть · LAN / Телефон",420,570,365,coop_lan.open)
 	for key: String in ["voice","silent","coop_lan"]:
 		var b: Button = buttons[key]
 		b.size.y = 68
@@ -523,7 +523,7 @@ func draw_menu() -> void:
 			note(230,502,"ДВА ИГРОКА · ОБЩАЯ КАРТА И БЮДЖЕТ" if coop_choice else "СПОСОБ УПРАВЛЕНИЯ",17,GOLD,1140)
 			if coop_choice:
 				note(230,530,"P1: мышь / F2 · P2: геймпад (крестовина, A, Y) или J/L, I/K, U, O",18,PAPER,1140)
-			note(230,655,("Локально или LAN (Hamachi) · волны после готовности обоих" if coop_lan.available() else "Локально, на одном экране · волны после готовности обоих") if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
+			note(230,655,("Локально, LAN (Hamachi) или телефон · волны после готовности обоих" if coop_lan.available() else "Локально, на одном экране · волны после готовности обоих") if coop_choice else "Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
 		"training":
 			ui.draw_mode_chrome(self)
 			note(230,150,"ПОЛИГОН · ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
@@ -1178,7 +1178,7 @@ func request_wave_start() -> void:
 		start_wave()
 
 func coop_request_ready(player: int) -> void:
-	if coop_lan.host_waiting() or (coop_lan.mode == "host" and player == 2):
+	if coop_lan.host_waiting() or (coop_lan.is_network_host() and player == 2):
 		return
 	if not coop.toggle_ready(self,player):
 		return
@@ -1189,7 +1189,7 @@ func coop_request_ready(player: int) -> void:
 	queue_redraw()
 
 func coop_set_network_ready(value: bool, epoch: int) -> bool:
-	if coop_lan.mode != "host" or not coop_lan.connected or not coop.set_ready(self,2,value,epoch):
+	if not coop_lan.is_network_host() or not coop_lan.connected or not coop.set_ready(self,2,value,epoch):
 		return false
 	message = "P2 · %s" % ["готов" if value else "готовность отменена"]
 	if coop.both_ready():
@@ -1222,7 +1222,11 @@ func issue(action: String, key: String) -> void:
 func _input(event: InputEvent) -> void:
 	if menu_dialog_open():
 		return
-	if coop.active and coop_lan.mode != "host" and coop.handle_input(self,event):
+	if coop_lan.mode == "phone" and not coop_lan.connected and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and not entry_has_focus():
+		coop_lan.reset_phone_pairing()
+		get_viewport().set_input_as_handled()
+		return
+	if coop.active and not coop_lan.is_network_host() and coop.handle_input(self,event):
 		get_viewport().set_input_as_handled()
 		refresh()
 		queue_redraw()
@@ -2059,7 +2063,7 @@ func draw_guidance() -> void:
 		var panel := Rect2(190,83,900,520)
 		overlay.draw_rect(panel,INK)
 		overlay.draw_rect(panel,GOLD,false,2)
-		guide_text(130,("LAN · Кооператив · " if coop_lan.mode == "host" else "Кооператив · " if coop.active else "Приказы · ") + MAPS[map_id],GOLD)
+		guide_text(130,("Телефон · Кооператив · " if coop_lan.mode == "phone" else "LAN · Кооператив · " if coop_lan.is_network_host() else "Кооператив · " if coop.active else "Приказы · ") + MAPS[map_id],GOLD)
 		for i: int in lines.size():
 			guide_text(183+i*42,lines[i],PAPER)
 		guide_text(573,"Закрыть помощь" if voice_only() else "F2 · Текстовый приказ     Esc · Закрыть помощь",GOLD)
@@ -2409,11 +2413,14 @@ func draw_task_panel() -> void:
 	elif coop.active:
 		title = "P1 %s · P2 %s · общий бюджет %d кр." % ["ГОТОВ" if coop.ready[0] else "ОЖИДАНИЕ","ГОТОВ" if coop.ready[1] else "ОЖИДАНИЕ",money] if not wave.active else "СОВМЕСТНАЯ ОБОРОНА · общий бюджет %d кр." % money
 		detail = "P2 · %s · %s" % [slot_label(coop.slot),coop.action_caption(self)]
-		if coop_lan.mode == "host":
+		if coop_lan.mode == "phone" and not coop_lan.connected:
+			title = coop_lan.host_status()
+			detail = "Откройте адрес в браузере телефона · PIN с экрана · F6: новый PIN"
+		if coop_lan.is_network_host() and not coop_lan.host_waiting():
 			detail += "  |  "+coop_lan.host_status()
 		if not coop.last_result.is_empty():
 			detail += "  |  "+coop.last_result
-		elif coop_lan.mode != "host":
+		elif not coop_lan.is_network_host():
 			detail += "  ·  J/L клетка · I/K действие · U выполнить · O готов"
 		detail = fit_ui_text(detail,830,17)
 	elif practice_active():

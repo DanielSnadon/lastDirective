@@ -49,11 +49,7 @@ func _ready() -> void:
 	hud.z_index = 5
 	get_viewport().size_changed.connect(resize)
 	resize()
-	preferences.load(SETTINGS)
-	chosen_map = preferences.get_value("ui","map","river")
-	if not SLOTS.has(chosen_map):
-		chosen_map = "river"
-	tutorial = preferences.get_value("ui","tutorial",true)
+	load_menu_preferences()
 	var x := 281
 	for id: String in MAPS:
 		button(id,MAPS[id],x,290,198,select_map.bind(id))
@@ -136,25 +132,44 @@ func _ready() -> void:
 	build_thumbnails()
 	open_menu()
 
+func load_menu_preferences() -> void:
+	preferences.load(SETTINGS)
+	var stored_map: Variant = preferences.get_value("ui","map","river")
+	chosen_map = stored_map if stored_map is String and MAPS.has(stored_map) and SLOTS.has(stored_map) else "river"
+	var stored_tutorial: Variant = preferences.get_value("ui","tutorial",true)
+	tutorial = stored_tutorial if stored_tutorial is bool else true
+	var stored_duel: Variant = preferences.get_value("ui","duel",false)
+	duel = stored_duel is bool and stored_duel and has_method("send_unit")
+
+func save_menu_preferences() -> void:
+	preferences.set_value("ui","map",chosen_map)
+	preferences.set_value("ui","tutorial",tutorial)
+	preferences.set_value("ui","duel",duel)
+	var error := preferences.save(SETTINGS)
+	if error != OK:
+		push_warning("Не удалось сохранить настройки меню: %s" % error_string(error))
+
 func select_map(id: String) -> void:
+	if not MAPS.has(id) or not SLOTS.has(id):
+		return
 	chosen_map = id
-	preferences.set_value("ui","map",id)
-	preferences.save(SETTINGS)
+	save_menu_preferences()
 	refresh()
 
 func set_duel(value: bool) -> void:
-	duel = value
+	duel = value and has_method("send_unit")
+	save_menu_preferences()
 	refresh()
 
 func toggle_tutorial() -> void:
 	tutorial = not tutorial
+	save_menu_preferences()
 	refresh()
 
 func finish_tutorial() -> void:
 	step = -1
 	tutorial = false
-	preferences.set_value("ui","tutorial",false)
-	preferences.save(SETTINGS)
+	save_menu_preferences()
 
 func normal_speed() -> void:
 	pace = 1

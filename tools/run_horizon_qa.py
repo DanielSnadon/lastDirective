@@ -69,6 +69,10 @@ SUITES = (
     Suite("sprint16_input", "tests/qa/sprint16_input.gd", r"Sprint 16 input-grid checks:.*failures:\s*0"),
     Suite("voice_constrained", "tests/voice/speech_fusion.gd", r"Constrained voice checks:.*failures:\s*0"),
     Suite("phone_http", "tests/qa/phone_http.gd", r"Phone HTTP co-op:.*failures:\s*0"),
+    Suite("command_reference", "tests/qa/command_reference.gd", r"Command reference checks:.*failures:\s*0"),
+    Suite("command_sheet", "tests/qa/command_sheet.gd", r"Command sheet:.*failures:\s*0"),
+    Suite("voice_runtime_recovery", "tests/voice/runtime_recovery.gd", r"Local runtime recovery:.*0 failures"),
+    Suite("voice_named_actions", "tests/voice/named_actions.gd", r"Named voice actions:.*0 failures"),
 )
 
 # Godot can terminate with code zero despite a script error. Treat a printed

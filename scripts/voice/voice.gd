@@ -6,6 +6,7 @@ signal interpretation_changed(text: String)
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
 signal tower_skill_requested(slot_id: String, from_voice: bool)
+signal named_skill_requested(slot_id: String, name: String, from_voice: bool)
 signal maintenance_requested(action: String, slot_id: String)
 signal tactical_requested(action: String, arg: String)
 signal start_wave_requested()
@@ -52,6 +53,7 @@ var _warning := Label.new()
 var _preferred := ""
 var _backend := "vosk"
 var _active_backend := ""
+var _runtime_note := ""
 var _backend_choice := OptionButton.new()
 var _backend_note := Label.new()
 var _next_check := 0
@@ -145,11 +147,14 @@ func _backend_available(id: String) -> bool:
 func get_backend_options() -> Array[Dictionary]:
 	var vosk := _backend_available("vosk")
 	var tone := _backend_available("tone")
-	var selected := "tone" if tone and (_backend == "tone" or not vosk) else "vosk"
+	var classic := _backend_available("vosk_classic")
+	var selected := _backend if _backend_available(_backend) else ("vosk" if vosk else ("tone" if tone else ("vosk_classic" if classic else "")))
 	var unsupported := OS.get_name() != "Windows"
+	var unavailable := "Требуется Windows x64" if unsupported else "Нет локальной модели или runtime.zip Vosk"
 	return [
-		{"id":"vosk", "label":"Vosk · игровые команды", "available":vosk, "selected":selected == "vosk", "reason":"" if vosk else ("Требуется Windows x64" if unsupported else "Нет локальной модели Vosk")},
+		{"id":"vosk", "label":"Vosk · игровые команды", "available":vosk, "selected":selected == "vosk", "reason":"Автовыбор классического Vosk при сбое запуска" if vosk else unavailable},
 		{"id":"tone", "label":"T-one · экспериментальная", "available":tone, "selected":selected == "tone", "reason":"" if tone else ("Требуется Windows x64" if unsupported else "Не установлен локальный пакет T-one")},
+		{"id":"vosk_classic", "label":"Vosk · классический", "available":classic, "selected":selected == "vosk_classic", "reason":"Одна модель без дополнительного игрового словаря" if classic else unavailable},
 	]
 
 
@@ -181,7 +186,7 @@ func _refresh_backends() -> void:
 		if option.id == "tone":
 			tone = option.available
 	_backend_choice.select(index)
-	_backend_note.text = "Vosk: ограниченный игровой словарь + проверка второй гипотезой. T-one: отдельный нейросетевой движок на CPU." if tone else "Vosk ограничивает словарь игровыми командами. T-one необязательна; игра ничего не загружает."
+	_backend_note.text = "Vosk: игровой словарь; если запуск не удаётся, автоматически включается классический Vosk. T-one: отдельный движок на CPU." if tone else "Vosk: игровой словарь или классический режим. T-one необязательна; игра ничего не загружает."
 	_update_permission_button()
 
 
@@ -204,7 +209,7 @@ func _device_lost() -> void:
 func _publish_initial() -> void:
 	if _worker or _status != "":
 		return
-	if not LocalVosk.backend_available(model_path, "vosk") and not LocalVosk.backend_available(model_path, "tone"):
+	if not _backend_available("vosk") and not _backend_available("tone") and not _backend_available("vosk_classic"):
 		_set_status("Нет модуля или модели · F2 текст", "missing")
 	elif _preferred != "" and not AudioServer.get_input_device_list().has(_preferred):
 		_set_status("Микрофон отключён · %s · F3 выбрать другой" % _preferred)
@@ -267,14 +272,23 @@ func _save_device() -> bool:
 
 func _start_worker(source: AudioStream) -> void:
 	_active_backend = _backend
+	_runtime_note = ""
 	_set_status("Загрузка модели %s…" % _backend_label(), "loading")
 	_worker = LocalVosk.new()
+	_worker.mode_changed.connect(_worker_mode.bind(_session), CONNECT_DEFERRED)
 	_worker.started.connect(_start_capture.bind(source, _session), CONNECT_DEFERRED)
 	_worker.failed.connect(_worker_failed.bind(_session), CONNECT_DEFERRED)
 	_worker.final.connect(_worker_result, CONNECT_DEFERRED)
 	_worker.hypotheses.connect(_worker_hypotheses, CONNECT_DEFERRED)
 	if _worker.start(model_path, int(AudioServer.get_mix_rate()), _active_backend) != OK:
 		_worker_failed(_session)
+
+
+func _worker_mode(mode: String, note: String, session: int) -> void:
+	if session != _session or not _worker:
+		return
+	_active_backend = mode
+	_runtime_note = note
 
 
 func _worker_result(text: String, epoch: int) -> void:
@@ -306,12 +320,16 @@ func _worker_failed(session: int) -> void:
 	if session != _session:
 		return
 	var failed_name := _backend_label()
+	var detail := _worker.last_error if _worker and not _worker.last_error.is_empty() else "не удалось запустить локальный процесс"
 	_stop_voice()
-	_set_status("Ошибка %s · F3 выбрать модель" % failed_name)
+	_set_status("Ошибка %s: %s · F3 выбрать модель / F2 текст" % [failed_name,detail])
 
 
 func _backend_label() -> String:
-	return "T-one" if (_active_backend if _active_backend != "" else _backend) == "tone" else "Vosk"
+	var backend := _active_backend if _active_backend != "" else _backend
+	if backend == "tone":
+		return "T-one"
+	return "Vosk (классический)" if backend == "vosk_classic" else "Vosk"
 
 
 func _deny_microphone() -> void:
@@ -323,7 +341,8 @@ func _set_status(message: String, state: String = "error") -> void:
 	_status = message
 	_panel.visible = not message.is_empty() or show_text_input or _field.has_focus() or not _field.text.is_empty()
 	if message.is_empty():
-		voice_status_changed.emit("ready", "Микрофон включён · %s" % _backend_label())
+		var note := " · игровой режим недоступен: " + _runtime_note if not _runtime_note.is_empty() else ""
+		voice_status_changed.emit("ready", "Микрофон включён · %s%s" % [_backend_label(),note])
 	else:
 		voice_status_changed.emit(state, message)
 
@@ -481,6 +500,15 @@ func _dispatch(raw: String, spoken: bool) -> void:
 	# for a short window; only its exact complementary fragment can join.
 	# Never guess which building the player intended from a location alone.
 	var joined := false
+	# A literal previously heard cell may complete an immediate selected-
+	# cell shortcut in the same short continuation window. A bare ability
+	# with no preceding cell still uses the currently highlighted cell.
+	if spoken and actions.size() == 1 and actions[0].kind == "tactic" and actions[0].arg == "@selected" and _pending_kind == "place" and _pending_epoch == _generation and Time.get_ticks_msec() <= _pending_until:
+		if actions[0].action.begins_with("support_selected:") and _parser.Coordinates.is_id(_pending_prefix):
+			var combined: Array[Dictionary] = _parser.parse_utterance(raw+" "+_pending_prefix,_map,combat)
+			if combined.size() == 1 and combined[0].kind == "order" and combined[0].order.action == "ability":
+				actions = combined
+				joined = true
 	if spoken and actions.is_empty() and not _pending_prefix.is_empty() and _pending_epoch == _generation and Time.get_ticks_msec() <= _pending_until:
 		var combined: Array[Dictionary] = []
 		if _pending_kind == "place":
@@ -539,7 +567,10 @@ func _dispatch(raw: String, spoken: bool) -> void:
 			corrections.append(correction)
 		match action.kind:
 			"tactic":
-				tactical_requested.emit(action.action,action.arg)
+				if action.action.begins_with("skill_named:"):
+					named_skill_requested.emit(action.arg,action.action.trim_prefix("skill_named:"),spoken)
+				else:
+					tactical_requested.emit(action.action,action.arg)
 			"maintenance":
 				maintenance_requested.emit(action.action,action.arg)
 			"wave":
@@ -628,3 +659,4 @@ func _stop_voice() -> void:
 		_worker.close()
 		_worker = null
 	_active_backend = ""
+	_runtime_note = ""

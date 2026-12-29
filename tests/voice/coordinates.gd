@@ -122,7 +122,7 @@ func run() -> void:
 	events.clear()
 	voice._on_final(1.0,"залп",voice._generation)
 	voice._on_final(1.0,"эль семь",voice._generation)
-	check(events == ["speech:none::","speech:ability:l7:artillery"],"Split ability target")
+	check(events == ["support_selected:artillery:@selected","speech:none::"],"Bare ability applies to selected immediately; following bare cell does not fire twice")
 	events.clear()
 	voice._on_final(1.0,"бэ два",voice._generation)
 	voice._on_final(1.0,"залп",voice._generation)

@@ -92,7 +92,7 @@ func _run() -> void:
 	game.paused = false
 	game.show_help = true
 	presenter.sync_from_radio(0.0)
-	check(not presenter.visible,"help hides live portrait")
+	check(presenter.visible,"non-modal help preserves live portrait")
 	game.show_help = false
 	presenter.sync_from_radio(0.0)
 	check(presenter.visible,"still-active speech returns after help")

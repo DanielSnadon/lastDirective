@@ -208,40 +208,50 @@ func primitive(unit: Node2D) -> Node3D:
 func variant_primitive(body: Node3D, kind: String) -> void:
 	var graphite := Color("405054")
 	match kind:
-		"S", "R":
-			var shade := Color("d2a165") if kind == "S" else Color("5b9ba0")
+		"S":
 			for side: int in [-1,1]:
-				part(body,Vector3(.09,.15,.07),Vector3(side*.06,.075,side*.075),graphite)
-				part(body,Vector3(.07,.17,.07),Vector3(-side*.045,.24,side*.13),shade)
-			part(body,Vector3(.18,.18,.19),Vector3(0,.23,0),shade)
-			part(body,Vector3(.15,.16,.17),Vector3(.02,.40,0),Color("e8cda3"))
-			if kind == "R":
-				part(body,Vector3(.11,.20,.16),Vector3(-.14,.28,0),Color("efd17b"))
-			else:
-				part(body,Vector3(.16,.06,.10),Vector3(-.16,.33,.06),Color("ca6b42"))
-		"H", "V":
-			var coat := Color("9486b2") if kind == "H" else Color("d5b568")
-			part(body,Vector3(.61,.14,.35),Vector3(0,.08,0),graphite)
-			part(body,Vector3(.45,.17,.32),Vector3(0,.23,0),coat)
-			if kind == "H":
-				for side: int in [-1,1]:
-					for x: float in [-.20,.0,.20]:
-						part(body,Vector3(.14,.11,.08),Vector3(x,.08,side*.21),graphite)
-				part(body,Vector3(.21,.10,.27),Vector3(-.13,.37,0),Color("d9caac"))
-			else:
-				part(body,Vector3(.06,.32,.49),Vector3(.29,.26,0),Color("77a18c"))
-				part(body,Vector3(.12,.10,.12),Vector3(.02,.35,0),Color("eddb99"))
-		"C", "M":
-			var coat := Color("67b7b7") if kind == "C" else Color("b7abd9")
-			part(body,Vector3(.32,.08,.15),Vector3(0,.42,0),graphite)
-			if kind == "C":
-				for side: int in [-1,1]:
-					part(body,Vector3(.21,.05,.22),Vector3(-.14,.42,side*.17),coat)
-			else:
-				for side: int in [-1,1]:
-					for x: float in [-.09,.12]:
-						part(body,Vector3(.14,.07,.17),Vector3(x,.43,side*.23),coat)
-			part(body,Vector3(.12,.07,.10),Vector3(.08,.47,0),Color("d9f3dd"))
+				part(body,Vector3(.09,.24,.07),Vector3(side*.08,.12,side*.075),graphite)
+				part(body,Vector3(.07,.18,.07),Vector3(-side*.045,.32,side*.15),Color("b97949"))
+			part(body,Vector3(.18,.22,.21),Vector3(0,.31,0),Color("b97949"))
+			part(body,Vector3(.17,.17,.17),Vector3(.03,.49,0),Color("d9b670"))
+			part(body,Vector3(.10,.10,.08),Vector3(-.03,.60,0),Color("d9b670"))
+			part(body,Vector3(.26,.06,.10),Vector3(-.22,.37,.06),Color("b94b32"))
+		"R":
+			# Spark is a low four-foot crystalline crawler, not a runner recolor.
+			part(body,Vector3(.43,.16,.29),Vector3(0,.17,0),graphite)
+			for side: int in [-1,1]:
+				for x: float in [-.15,.12]:
+					part(body,Vector3(.18,.10,.12),Vector3(x,.06,side*.22),Color("ca8d50"))
+			part(body,Vector3(.19,.36,.23),Vector3(-.05,.37,0),Color("e9dc7c"))
+			part(body,Vector3(.12,.12,.12),Vector3(.22,.20,0),Color("e9dc7c"))
+		"H":
+			# Four feet, stacked cube and shoulder plates even in low-cost mode.
+			part(body,Vector3(.65,.20,.40),Vector3(0,.19,0),Color("5f6b80"))
+			part(body,Vector3(.43,.19,.37),Vector3(-.055,.31,0),Color("aa9cbe"))
+			for side: int in [-1,1]:
+				for x: float in [-.19,.18]:
+					part(body,Vector3(.28,.15,.17),Vector3(x,.08,side*.23),graphite)
+				part(body,Vector3(.38,.17,.16),Vector3(-.075,.34,side*.19),Color("aa9cbe"))
+			part(body,Vector3(.16,.16,.18),Vector3(-.08,.48,0),Color("f7ba77"))
+		"V":
+			part(body,Vector3(.43,.15,.32),Vector3(-.08,.08,0),graphite)
+			part(body,Vector3(.46,.22,.34),Vector3(-.08,.20,0),Color("5b897d"))
+			part(body,Vector3(.075,.57,.45),Vector3(.22,.34,0),Color("d3a85e"))
+			part(body,Vector3(.06,.37,.30),Vector3(.27,.34,0),Color("5b897d"))
+			part(body,Vector3(.045,.22,.17),Vector3(.31,.34,0),Color("bff7d4"))
+		"C":
+			part(body,Vector3(.52,.12,.16),Vector3(0,.45,0),Color("2f6d79"))
+			for side: int in [-1,1]:
+				part(body,Vector3(.32,.055,.085),Vector3(-.21,.45,side*.23),Color("76b5bb"))
+				part(body,Vector3(.11,.055,.13),Vector3(-.06,.45,side*.14),Color("244452"))
+			part(body,Vector3(.11,.055,.11),Vector3(.26,.49,0),Color("95f4ef"))
+		"M":
+			part(body,Vector3(.37,.13,.18),Vector3(0,.5,0),Color("4a4b64"))
+			for side: int in [-1,1]:
+				for x: float in [-.13,.13]:
+					part(body,Vector3(.22,.085,.31),Vector3(x,.51,side*.27),Color("a9b5ca"))
+					part(body,Vector3(.09,.06,.09),Vector3(x,.57,side*.35),Color("e0c3f6"))
+			part(body,Vector3(.19,.15,.16),Vector3(.09,.55,0),Color("e0c3f6"))
 		"Y":
 			part(body,Vector3(.60,.17,.51),Vector3(0,.09,0),graphite)
 			part(body,Vector3(.36,.79,.34),Vector3(0,.55,0),Color("758f9b"))

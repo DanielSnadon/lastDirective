@@ -3,6 +3,7 @@ extends SceneTree
 
 const Radio := preload("res://scripts/audio/radio.gd")
 const Parser := preload("res://scripts/voice/parser.gd")
+const Transcripts := preload("res://scripts/audio/radio_transcripts.gd")
 const Scene := preload("res://scenes/main.tscn")
 const FILES := ["user://audio_settings.cfg","user://campaign.cfg","user://ui.cfg"]
 const PHRASES := ["Хорошая работа.","Ещё один этап позади.","Есть время перевести дух.",
@@ -27,6 +28,11 @@ func _run() -> void:
 		assert(stream and stream.get_length() > .2 and stream.get_length() <= 5.0, path)
 		# Even the exact speech text must not be interpreted as a game instruction.
 		assert(parser.parse_utterance(PHRASES[i],"river",true).is_empty(), PHRASES[i])
+	for path: String in Transcripts.LINES:
+		if path.contains("/wave_") or path in ["res://audio/announcer/formation_bcqrsv.ogg","res://audio/announcer/formation_bdhrsy.ogg","res://audio/announcer/formation_dimtvz.ogg"]:
+			var speech: AudioStream = load(path)
+			assert(speech and speech.get_length() > .2)
+			assert(parser.parse_utterance(Transcripts.LINES[path][1],"river",true).is_empty(),path+" echo guard")
 	var game: Variant = Scene.instantiate()
 	root.add_child(game)
 	game.set_physics_process(false)
@@ -37,15 +43,32 @@ func _run() -> void:
 	assert(radio._voice.playing and radio._voice.stream.resource_path.ends_with("map_river.ogg"))
 	assert(radio._briefing_queue.back().ends_with("context_story_intro.ogg"))
 	var initial_queue: Array = radio._briefing_queue.duplicate()
+	# Actual tower construction during preparation must NOT interrupt the
+	# commander or delete the upcoming list of enemies.
+	var first_cell: String = game.active_build_slots.keys()[0]
+	var second_cell: String = game.active_build_slots.keys()[1]
+	game.order({"action":"build","target":first_cell,"tower_type":"mg_nest","ability_name":""})
+	assert(game.towers.has(first_cell))
+	assert(radio._voice.stream.resource_path.ends_with("map_river.ogg") and radio._briefing_queue == initial_queue)
+	game.order({"action":"build","target":second_cell,"tower_type":"mortar","ability_name":""})
+	assert(game.towers.has(second_cell) and radio._pending == "mortar")
+	assert(radio._briefing_queue == initial_queue)
+	await radio._voice.finished
+	assert(radio._voice.playing and radio._voice.stream.resource_path.contains("formation_") and radio._pending == "mortar")
+	var queued_after_formation: Array = radio._briefing_queue.duplicate()
 	game.wave_briefing.emit(1)
 	radio._on_voice_finished() # A stale completion during a replacement is harmless.
-	assert(radio._briefing_queue == initial_queue and radio._voice.playing)
+	assert(radio._briefing_queue == queued_after_formation and radio._voice.playing)
+	# On manual wave start, obsolete briefings are dropped; the single last
+	# routine acknowledgment can finish, never restarting a stale briefing.
 	game.start_wave()
-	assert(not radio._voice.playing and radio._briefing_queue.is_empty())
+	assert(radio._briefing_queue.is_empty() and radio._voice.stream.resource_path.ends_with("mortar_a.ogg"))
+	await radio._voice.finished
+	assert(not radio._voice.playing)
 	game.wave_cleared.emit(2)
 	game.wave_briefing.emit(3)
-	assert(radio._voice.stream.resource_path.contains("formation_"))
-	assert(radio._briefing_queue.size() == 1 and radio._briefing_queue[0].contains("context_progress_"))
+	assert(radio._voice.stream.resource_path.contains("wave_notice_"))
+	assert(radio._briefing_queue.size() == 2 and radio._briefing_queue[0].contains("formation_") and radio._briefing_queue[1].contains("context_progress_"))
 	# Speech mute must immediately cancel current and queued speech, while
 	# retaining the visual composition and leaving music audible.
 	var caption: String = radio.get_briefing_caption()
@@ -102,5 +125,5 @@ func _run() -> void:
 			file.close()
 		elif FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
-	print("PASS audio polish: all 11 neural clips and parser echo guards, actual campaign/training, mute, preview, early loss, restart and win")
+	print("PASS audio polish: 11 context and 12 new briefing neural clips, parser echo guards, uninterrupted prep narration, actual campaign/training, mute, preview, early loss, restart and win")
 	quit()

@@ -13,6 +13,8 @@ const SOUNDTRACKS := {
 	"north":{"label":"Северный дозор","description":"Суровая кинематографическая инструментальная тема, 104 BPM.","directory":"res://audio/score/north/"}
 }
 const BOSS_CODES := ["X","Y","Z","Q"]
+const WAVE_NOTICE_COUNT := 6
+const WAVE_INTRO_PREFIX := "res://audio/announcer/wave_"
 const LEVEL_BUSES := {"master":"Master","music":"Music","voice":"Voice","sfx":"SFX"}
 var _audio_settings: Dictionary = DEFAULT_LEVELS.duplicate()
 var _briefing_caption := ""
@@ -436,14 +438,29 @@ func _append_context(cue: String, budget: float = 8.5) -> void:
 	var path := _context_path(cue)
 	if path.is_empty():
 		return
-	var seconds := 0.0
-	for clip: String in _briefing_queue:
-		var stream: AudioStream = load(clip)
-		if stream:
-			seconds += stream.get_length()
-	var context: AudioStream = load(path)
-	if context and seconds + context.get_length() <= budget:
+	if _clip_seconds(_briefing_queue) + _clip_seconds([path]) <= budget:
 		_briefing_queue.append(path)
+
+
+func _clip_seconds(paths: Array) -> float:
+	var seconds := 0.0
+	for clip: String in paths:
+		if ResourceLoader.exists(clip):
+			var stream := load(clip) as AudioStream
+			if stream:
+				seconds += stream.get_length()
+	return seconds
+
+
+func _wave_intro(index: int, is_boss: bool, is_final: bool) -> String:
+	# A map-independent voice pool rotates without repeating on consecutive
+	# ordinary waves. Different maps start at different points in the pool.
+	var offset := maxi(0,MAP_ROTATION.find(_map_id))
+	if is_final:
+		return WAVE_INTRO_PREFIX + "final.ogg"
+	if is_boss:
+		return WAVE_INTRO_PREFIX + "special_%d.ogg" % (1+(index+offset)%2)
+	return WAVE_INTRO_PREFIX + "notice_%d.ogg" % (1+(index+offset)%WAVE_NOTICE_COUNT)
 
 
 func announce_context(cue: String) -> bool:
@@ -497,43 +514,51 @@ func _on_wave_briefing(index: int) -> void:
 		for code: Variant in codes:
 			slug += str(code).to_lower()
 		var boss := false
-		var unknown_boss := false
 		for code: String in BOSS_CODES:
-			if preview.has(code):
-				boss = true
-				unknown_boss = unknown_boss or not ResourceLoader.exists("res://audio/announcer/enemy_%s.ogg" % code.to_lower())
+			boss = boss or preview.has(code)
+		var essential: Array[String] = []
 		var formation := "res://audio/announcer/formation_%s.ogg" % slug
 		if ResourceLoader.exists(formation):
-			_briefing_queue.append(formation)
-		elif unknown_boss:
-			# The exact new boss name and composition are always shown by the
-			# wave's real visual briefing. Don't substitute a different boss's
-			# voice clip or fabricate transcript for a recording we don't have.
-			_append_context("boss")
+			essential.append(formation)
 		else:
-			# Existing recorded types can still announce new combinations.
-			_briefing_queue.append("res://audio/announcer/incoming.ogg")
-			if codes.has("X"):
-				codes.erase("X")
-				codes.push_front("X")
+			# Fallback for newly modded combinations: announce every known
+			# enemy type independently. Never claim an unknown name aloud.
+			essential.append("res://audio/announcer/incoming.ogg")
+			for code: String in BOSS_CODES:
+				if codes.has(code):
+					codes.erase(code)
+					codes.push_front(code)
 			for code: Variant in codes:
 				var path := "res://audio/announcer/enemy_%s.ogg" % str(code).to_lower()
 				if ResourceLoader.exists(path):
-					_briefing_queue.append(path)
+					essential.append(path)
+		var final_wave: bool = "limit" in wave and index == wave.limit
+		# First wave has its own map introduction. Later waves get a
+		# short varied lead-in unless the actual preparation clock is too
+		# short (e.g. 2x speed). The real composition always takes priority.
+		var budget := 7.4
+		if index == 1:
+			budget = 8.5
+		elif "preparation" in wave and float(wave.preparation) > 0.0:
+			var rate := maxf(1.0,float(controller.get("pace"))) if controller and "pace" in controller else 1.0
+			budget = minf(8.5,float(wave.preparation)/rate-0.1)
+		if index > 1:
+			var prelude := _wave_intro(index,boss,final_wave)
+			if ResourceLoader.exists(prelude) and _clip_seconds(essential)+_clip_seconds([prelude]) <= budget:
+				_briefing_queue.append(prelude)
+		_briefing_queue.append_array(essential)
 		if boss:
 			_effect(preload("res://audio/dispatch/boss.ogg"))
-			if not unknown_boss or ResourceLoader.exists(formation):
-				_append_context("boss")
 		elif index == 1:
 			if controller and "practice_mode" in controller and not str(controller.get("practice_mode")).is_empty():
-				_append_context("training_intro")
+				_append_context("training_intro",budget)
 			elif controller and "active_mission" in controller and not str(controller.get("active_mission")).is_empty():
-				_append_context("story_intro")
-		elif "limit" in wave and index == wave.limit:
-			_append_context("final")
+				_append_context("story_intro",budget)
+		elif final_wave:
+			_append_context("final",budget)
 		elif _last_clear_index == index - 1 and index % 3 == 0:
 			var variant := 1 + (floori(index / 3.0) - 1 + MAP_ROTATION.find(_map_id) + 10) % 4
-			_append_context("progress_%d" % variant)
+			_append_context("progress_%d" % variant,budget)
 		if not _can_speak():
 			_briefing_queue.clear()
 		elif _priority == Priority.IDLE and not _voice.playing:
@@ -661,9 +686,14 @@ func _on_command_executed(command: Dictionary) -> void:
 			_pending = "upgrade"
 		_:
 			return
-	if not _voice.playing or _priority == Priority.BRIEFING:
-		_briefing_queue.clear()
-		_play_pending()
+	# The announcement matters more than a routine reply while preparing.
+	# Keep the latest acknowledgement only; it cannot cut off the enemy
+	# names. The construction SFX remains immediate.
+	if not _voice.playing:
+		if not _briefing_queue.is_empty():
+			_play_briefing()
+		else:
+			_play_pending()
 
 
 func _on_voice_finished() -> void:
@@ -672,7 +702,7 @@ func _on_voice_finished() -> void:
 		return
 	_previewing = false
 	# One voice at a time; don't put a radio click between briefing fragments.
-	if not _ended and _pending.is_empty() and not _briefing_queue.is_empty():
+	if not _ended and not _briefing_queue.is_empty():
 		_play_briefing()
 		return
 	if not _ended and _pending.is_empty() and _voice.bus == &"Radio":

@@ -687,6 +687,26 @@ func clear_skills() -> void:
 	for e: Enemy in units:
 		e.marked = 0
 
+func activate_named_skill(slot_id: String, skill_name: String, from_voice: bool) -> void:
+	if map_id.is_empty() or pending_sale:
+		message = "Навык недоступен"
+		return
+	slot_id = selected if slot_id == "@selected" else resolve_slot(map_id,slot_id)
+	var tower: Tower = towers.get(slot_id)
+	if not tower:
+		message = "Нет башни на указанной клетке"
+		return
+	if not Tower.PATHS[tower.kind].has(tower.branch):
+		message = "Сначала выберите ветку"
+		return
+	var actual: String = tower.skill_data()[0]
+	if actual.to_lower().replace("ё","е") != skill_name.strip_edges().to_lower().replace("ё","е"):
+		message = "У этой башни навык «%s»" % actual
+		return
+	# Existing authoritative skill path checks level, wave, cooldown,
+	# integrity and whether the skill has a valid in-game effect.
+	activate_skill(slot_id,from_voice)
+
 func activate_skill(slot_id: String, from_voice: bool) -> void:
 	slot_id = resolve_slot(map_id,slot_id)
 	update_detection()
@@ -784,6 +804,28 @@ func update_detection() -> void:
 			if t.kind == "radar_tower" and t.integrity > 0 and t.position.distance_to(e.position) <= t.radius:
 				e.detected = true
 				break
+
+# A literal spoken/UI branch name is meaningful only on the placed tower.
+# Resolve against its actual two paths, never across other tower kinds.
+func choose_named_branch(slot_id: String, branch_name: String) -> bool:
+	if map_id.is_empty() or pending_sale:
+		message = "Специализация недоступна"
+		return false
+	slot_id = resolve_slot(map_id,slot_id)
+	var tower: Tower = towers.get(slot_id)
+	if not tower:
+		message = "Позиция пуста · выберите башню"
+		return false
+	var normalized := branch_name.strip_edges().to_lower().replace("ё","е")
+	var matches: Array[String] = []
+	for path: String in Tower.PATHS[tower.kind]:
+		var visible := tower.branch_name(path).to_lower().replace("ё","е")
+		if visible == normalized:
+			matches.append(path)
+	if matches.size() != 1:
+		message = "%s: доступны «%s» или «%s»" % [slot_label(slot_id),tower.branch_name("power"),tower.branch_name("speed")]
+		return false
+	return choose_branch(slot_id,matches[0])
 
 func choose_branch(slot_id: String, branch_id: String) -> bool:
 	slot_id = resolve_slot(map_id,slot_id)

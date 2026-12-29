@@ -76,7 +76,7 @@ func _reduced() -> bool:
 func _blocked() -> bool:
 	if not is_instance_valid(controller):
 		return true
-	if bool(controller.get("in_menu")) or bool(controller.get("paused")) or bool(controller.get("show_help")):
+	if bool(controller.get("in_menu")) or bool(controller.get("paused")):
 		return true
 	if controller.has_method("menu_dialog_open") and bool(controller.call("menu_dialog_open")):
 		return true

@@ -95,6 +95,17 @@ static func _anchor(raw: String, restricted: String, parsed: Dictionary, parser:
 				if FreeSpeech.BUILD_VERBS[verb] == action and _contains_phrase(raw,verb) and _close(raw,restricted,parser,0.28):
 					return true
 			return false
+	if action.begins_with("branch_named:") or action.begins_with("skill_named:"):
+		var is_branch := action.begins_with("branch_named:")
+		var wanted := action.get_slice(":",1)
+		var forms: Dictionary = FreeSpeech.NAMED_BRANCHES if is_branch else FreeSpeech.NAMED_SKILLS
+		if is_branch and not FreeSpeech._branch_intent(raw.split(" ",false)):
+			return false
+		var names := {}
+		for form: String in forms:
+			if _contains_phrase(raw,form):
+				names[forms[form]] = true
+		return names.size() == 1 and names.has(wanted)
 	if action == "select":
 		for word: String in Coordinates.MARKERS:
 			if _contains_phrase(raw,word):
@@ -211,7 +222,10 @@ static func choose(free_hyp: Dictionary, grammar_hyp: Dictionary, parser: RefCou
 		return _accepted(raw,heard)
 	if not _anchor(raw_norm,restricted_norm,candidate,parser):
 		return _accepted(raw,heard)
-	var selecting: bool = candidate.kind == "tactic" and candidate.get("action","") == "select"
+	var candidate_action: String = candidate.get("action","")
+	var selecting: bool = candidate.kind == "tactic" and candidate_action == "select"
+	if (candidate_action.begins_with("branch_named:") or candidate_action.begins_with("skill_named:")) and not _contains_phrase(Coordinates.canonicalize(raw_norm),target):
+		return _rejected(heard,"Уточните точное имя и клетку")
 	if not _supported_coordinate(raw_norm,restricted_norm,target,parser,selecting,confidence.x >= SHORT_MIN and confidence.y >= STRICT_MEAN):
 		return _rejected(heard,"Неясная координата · назовите букву и номер")
 	if confidence.x < MIN_CONFIDENCE or confidence.y < MEAN_CONFIDENCE:

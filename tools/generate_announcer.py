@@ -6,6 +6,7 @@ Requires piper-tts>=1.5, ffmpeg. Model weights stay outside the repository.
 Optional --formations JSON array adds extra formation combinations.
 Use --metadata-only to write exact caption/character metadata without Piper.
 Use --only-context to render only the short new story/training/encouragement clips.
+Use --only-wave-refresh for brief wave introductions and the three new bosses.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ TYPES = {
     'I': 'пехота', 'B': 'бронетранспортёры', 'D': 'дроны', 'T': 'танки',
     'S': 'разведчики', 'H': 'тяжёлые отряды', 'C': 'Призраки',
     'V': 'Щиты', 'R': 'Искры', 'M': 'Мотыльки', 'X': 'Колосс',
+    'Y': 'Обелиск', 'Z': 'Ворон', 'Q': 'Мираж',
 }
 MAPS = {
     'river': 'Переправа. Держим связь.', 'port': 'Порт. Канал связи открыт.',
@@ -52,7 +54,7 @@ DISPATCH = {
     'brief_6': 'Шестая волна. Дроны и транспорт.',
     'brief_7': 'Седьмая волна. Подходит новая группа.',
     'brief_8': 'Последняя сводка. Связь открыта.',
-    'urgent_airstrike': 'Есть.', 'urgent_artillery': 'Принято.', 'urgent_emp_flare': 'Разряд.',
+    'urgent_airstrike': 'Есть.', 'urgent_artillery': 'Принято.', 'urgent_emp_flare': 'Принято.',
     'last_stand': 'Канал перегружен. Мы вас слышим.',
     'last_directive': 'Экипаж на связи. Ждём решения.',
     'victory': 'Сектор удержан. Задание выполнено.',
@@ -76,20 +78,43 @@ CONTEXT = {
 }
 
 
+# The reusable brief cues are deliberately descriptive, not playable commands.
+PRELUDES = {
+    'notice_1': 'Новая сводка.',
+    'notice_2': 'Скоро новая волна.',
+    'notice_3': 'Есть обновление.',
+    'notice_4': 'Следующее испытание.',
+    'notice_5': 'Сводка с рубежа.',
+    'notice_6': 'Продолжение следует.',
+    'special_1': 'Особый этап впереди.',
+    'special_2': 'Важное сообщение.',
+    'final': 'Финальная волна близко.',
+}
+BOSSES = 'XYZQ'
+NEW_BOSS_FORMS = {'BCQRSV', 'BDHRSY', 'DIMTVZ'}
+
+
 def formation(codes: str) -> str:
-    labels = [TYPES[k] for k in sorted(set(codes)) if k in TYPES and k != 'X']
+    bosses = [TYPES[k] for k in BOSSES if k in codes]
+    labels = bosses + [TYPES[k] for k in sorted(set(codes)) if k in TYPES and k not in BOSSES]
     if not labels:
-        return 'На подходе Колосс.' if 'X' in codes else 'На подходе новая группа.'
+        return 'На подходе новая группа.'
+    # Preserve the already recorded Colossus transcript verbatim.
+    if codes == 'X':
+        return 'На подходе Колосс.'
     if len(labels) > 1:
         line = ', '.join(labels[:-1]) + ' и ' + labels[-1]
+        if 'X' in codes and len(bosses) == 1:
+            line = 'Колосс и ' + ', '.join(labels[1:-1]) + ' и ' + labels[-1] if len(labels) > 2 else 'Колосс и ' + labels[-1]
     else:
         line = labels[0]
-    return ('Внимание. Колосс и ' if 'X' in codes else 'На подходе ') + line + '.'
+    return ('Внимание. ' if bosses else 'На подходе ') + line + '.'
 
 
 def build_lines(forms: list[str]) -> dict[str, str]:
     lines = {f'audio/announcer/context_{k}.ogg': t for k, t in CONTEXT.items()}
     lines.update({f'audio/announcer/map_{k}.ogg': t for k, t in MAPS.items()})
+    lines.update({f'audio/announcer/wave_{k}.ogg': t for k, t in PRELUDES.items()})
     lines.update({f'audio/announcer/enemy_{k.lower()}.ogg': v.capitalize() + '.' for k, v in TYPES.items()})
     lines.update({'audio/announcer/incoming.ogg': 'Сводка. На подходе:',
                   'audio/announcer/cleared.ogg': 'Сектор чист. Подготовка.',
@@ -135,6 +160,7 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--only-formations', action='store_true')
     mode.add_argument('--only-context', action='store_true')
+    mode.add_argument('--only-wave-refresh', action='store_true')
     mode.add_argument('--metadata-only', action='store_true')
     args = parser.parse_args()
     forms = ['I', 'IB', 'IBD', 'IBDT', 'BDHIST', 'BCDHIST']
@@ -153,13 +179,18 @@ def main() -> None:
         lines = {k: v for k, v in lines.items() if '/formation_' in k}
     if args.only_context:
         lines = {k: v for k, v in lines.items() if '/context_' in k}
+    if args.only_wave_refresh:
+        wanted = {f'audio/announcer/formation_{key.lower()}.ogg' for key in NEW_BOSS_FORMS}
+        wanted |= {f'audio/announcer/enemy_{key.lower()}.ogg' for key in 'YZQ'}
+        lines = {k: v for k, v in lines.items() if k in wanted or '/wave_' in k}
     from piper_tts import PiperVoice, SynthesisConfig
     voice = PiperVoice.load(args.model)
     for rel, text in lines.items():
         output = ROOT / rel
         output.parent.mkdir(parents=True, exist_ok=True)
         short = '/radio/' in rel or 'mg_nest_a' in rel or 'urgent_' in rel
-        cfg = SynthesisConfig(length_scale=0.82 if short else 0.94,
+        refreshed = '/wave_' in rel or Path(rel).stem in {f'formation_{code.lower()}' for code in NEW_BOSS_FORMS} | {f'enemy_{code.lower()}' for code in 'YZQ'}
+        cfg = SynthesisConfig(length_scale=0.82 if short else (0.90 if refreshed else 0.94),
                               noise_scale=0.52, noise_w_scale=0.36, sentence_silence=0.08)
         with tempfile.TemporaryDirectory() as td:
             raw = Path(td)/'line.wav'
@@ -167,10 +198,15 @@ def main() -> None:
                 voice.synthesize_wav(text, wav, syn_config=cfg)
             # Subtle lower register, a clean close-mic texture. The Godot radio
             # buses apply a band-pass and compression in-game.
+            filters = ('asetrate=20948,aresample=24000,atempo=1.05,highpass=f=78,lowpass=f=7600,'
+                       'acompressor=threshold=0.13:ratio=2.2:attack=10:release=90,alimiter=limit=0.84')
+            if refreshed:
+                # Preserve natural pauses inside phrases; shorten added silence at the ends.
+                filters += (',silenceremove=start_periods=1:start_duration=0.01:start_threshold=-50dB:start_silence=0.04,'
+                            'areverse,silenceremove=start_periods=1:start_duration=0.01:start_threshold=-50dB:start_silence=0.06,areverse')
+            filters += ',afade=t=in:d=0.012'
             subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(raw),
-                            '-af', 'asetrate=20948,aresample=24000,atempo=1.05,highpass=f=78,lowpass=f=7600,'
-                            'acompressor=threshold=0.13:ratio=2.2:attack=10:release=90,'
-                            'alimiter=limit=0.84,afade=t=in:d=0.012',
+                            '-af', filters,
                             '-c:a', 'libvorbis', '-q:a', '3', '-ac', '1', str(output)], check=True)
         print(rel, ':', text, flush=True)
 

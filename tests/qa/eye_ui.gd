@@ -64,7 +64,7 @@ func run() -> void:
 	check(voice_module != null and backend_selector != null,"speech backend selector in settings")
 	if voice_module and backend_selector:
 		var options: Array = voice_module.call("get_backend_options")
-		check(backend_selector.item_count==options.size() and options.size()==2,"Vosk and T-one shown")
+		check(backend_selector.item_count==options.size() and options.size()==3 and options.map(func(item: Dictionary) -> String: return str(item.id))==["vosk","tone","vosk_classic"],"Game Vosk, T-one and classic fallback shown")
 		for index: int in options.size():
 			var info: Dictionary = options[index]
 			check(str(backend_selector.get_item_metadata(index))==info.id and backend_selector.is_item_disabled(index)==(not bool(info.available)),"backend availability reflected")

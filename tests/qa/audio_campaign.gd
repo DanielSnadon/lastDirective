@@ -7,6 +7,8 @@ const AUDIO_CFG := "user://audio_settings.cfg"
 const Transcripts := preload("res://scripts/audio/radio_transcripts.gd")
 class Host extends Node:
 	var wave: Variant
+	var pace := 1.0
+const SPOKEN_TYPES := {"I":"Пехота","B":"Бронетранспортёры","D":"Дроны","T":"Танки","S":"Разведчики","H":"Тяжёлые отряды","C":"Призраки","R":"Искры","V":"Щиты","M":"Мотыльки","X":"Колосс","Y":"Обелиск","Z":"Ворон","Q":"Мираж"}
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -24,12 +26,16 @@ func _run() -> void:
 	var checked := 0
 	var formations := {}
 	var bosses := 0
+	var intros := {}
+	var heard_bosses := {}
 	for map_id: String in Wave.MAP_LIMITS:
 		host.wave = Wave.new(map_id)
 		radio._on_map_changed(map_id)
 		assert(radio._hq.playing and radio._battle.playing)
 		assert(radio._hq.stream.loop and radio._battle.stream.loop)
+		var last_intro := ""
 		for index: int in range(1, host.wave.limit + 1):
+			host.wave.preparation = 7.5 if index > 1 else 0.0
 			var composition: Dictionary = host.wave.preview_codes(index)
 			var keys := composition.keys()
 			keys.sort()
@@ -38,17 +44,17 @@ func _run() -> void:
 				slug += key.to_lower()
 			var path := "res://audio/announcer/formation_%s.ogg" % slug
 			var boss := false
-			var unrecorded_boss := false
-			for code: String in Radio.BOSS_CODES:
-				if composition.has(code):
+			assert(ResourceLoader.exists(path),"Missing full formation: "+slug)
+			var speech: AudioStream = load(path)
+			assert(speech.get_length() > 0 and speech.get_length() <= 7.0)
+			formations[slug] = true
+			var spoken: String = Transcripts.LINES[path][1].to_lower()
+			for code: String in composition:
+				assert(spoken.contains(SPOKEN_TYPES[code].to_lower()),path+" missing "+code)
+				if code in Radio.BOSS_CODES:
 					boss = true
-					unrecorded_boss = unrecorded_boss or not ResourceLoader.exists("res://audio/announcer/enemy_%s.ogg" % code.to_lower())
-			var exact := ResourceLoader.exists(path)
-			if exact:
-				var speech: AudioStream = load(path)
-				assert(speech.get_length() > 0 and speech.get_length() <= 10)
-				formations[slug] = true
-			var fallback := "res://audio/announcer/context_boss.ogg" if unrecorded_boss else "res://audio/announcer/incoming.ogg"
+					heard_bosses[code] = true
+					assert(ResourceLoader.exists("res://audio/announcer/enemy_%s.ogg" % code.to_lower()))
 			radio._on_wave_briefing(index)
 			assert(radio.get_briefing_caption() == host.wave.briefing(index))
 			assert(radio._voice.playing and radio._priority == Radio.Priority.BRIEFING)
@@ -57,9 +63,16 @@ func _run() -> void:
 				if not ResourceLoader.exists(intro):
 					intro = "res://audio/announcer/context_progress_4.ogg"
 				assert(radio._voice.stream.resource_path == intro)
-				assert(radio._briefing_queue.front() == (path if exact else fallback))
+				assert(radio._briefing_queue.front() == path)
 			else:
-				assert(radio._voice.stream.resource_path == (path if exact else fallback))
+				var prelude := radio._wave_intro(index,boss,index == host.wave.limit)
+				assert(ResourceLoader.exists(prelude),prelude)
+				assert(prelude != last_intro)
+				assert(radio._voice.stream.resource_path == prelude)
+				assert(radio._briefing_queue.front() == path)
+				assert(radio._clip_seconds([prelude,path]) <= 7.4)
+				intros[prelude] = true
+				last_intro = prelude
 			assert(Transcripts.LINES.has(radio._voice.stream.resource_path))
 			for clip: String in radio._briefing_queue:
 				assert(Transcripts.LINES.has(clip),clip)
@@ -70,6 +83,17 @@ func _run() -> void:
 			radio._on_wave_started(index)
 			assert(radio._briefing_queue.is_empty() and not radio._voice.playing and radio.get_briefing_caption().is_empty())
 			checked += 1
+	assert(checked == 152 and formations.size() == 34 and intros.size() == 9 and heard_bosses.size() == 4)
+	# A short accelerated countdown must not spend its first seconds on a
+	# decorative lead-in rather than the actual enemy names.
+	host.wave = Wave.new("forest")
+	host.wave.preparation = 7.5
+	host.pace = 2.0
+	radio._on_map_changed("forest")
+	radio._on_wave_briefing(9)
+	assert(radio._voice.stream.resource_path.contains("formation_"))
+	radio._on_wave_started(9)
+	host.pace = 1.0
 	# Actual natural finish moves from introduction to the formation without overlap.
 	host.wave = Wave.new("ridge")
 	radio._on_map_changed("ridge")
@@ -79,7 +103,7 @@ func _run() -> void:
 	ridge_codes.sort()
 	var ridge_slug := "".join(ridge_codes).to_lower()
 	var ridge_formation := "res://audio/announcer/formation_%s.ogg" % ridge_slug
-	assert(radio._voice.playing and radio._voice.stream.resource_path == (ridge_formation if ResourceLoader.exists(ridge_formation) else "res://audio/announcer/incoming.ogg"))
+	assert(radio._voice.playing and radio._voice.stream.resource_path == ridge_formation)
 	assert(not radio._squelch.playing)
 	radio._on_wave_started(1)
 	await create_timer(1.7).timeout
@@ -126,5 +150,5 @@ func _run() -> void:
 		DirAccess.remove_absolute(AUDIO_CFG)
 	host.queue_free()
 	await create_timer(0.5).timeout
-	print("PASS campaign audio: ",checked," wave briefings, ",formations.size()," formation resources, ",bosses," bosses, mixer & cancellation")
+	print("PASS campaign audio: ",checked," wave briefings, ",formations.size()," exact formation resources, ",intros.size()," rotating intros, ",bosses," boss encounters, ",heard_bosses.size()," named boss types, mixer & cancellation")
 	quit()

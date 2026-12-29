@@ -6,7 +6,7 @@ var failures := 0
 const Runtime := preload("res://scripts/voice/local_vosk.gd")
 
 class AvailableVoice extends "res://scripts/voice/voice.gd":
-	var models := {"vosk":true, "tone":true}
+	var models := {"vosk":true, "tone":true, "vosk_classic":true}
 	func _backend_available(id: String) -> bool:
 		return models.get(id,false)
 
@@ -22,9 +22,10 @@ func run() -> void:
 	var voice = preload("res://scripts/voice/voice.gd").new()
 	root.add_child(voice)
 	voice._refresh_backends()
-	check(voice._backend_choice.item_count == 2, "both local model choices are visible")
+	check(voice._backend_choice.item_count == 3, "all three local model choices are visible")
 	check(voice._backend_choice.get_item_metadata(0) == "vosk", "Vosk remains standard")
 	check(voice._backend_choice.get_item_metadata(1) == "tone", "T-one is selectable when package exists")
+	check(voice._backend_choice.get_item_metadata(2) == "vosk_classic", "classic bundled Vosk is selectable")
 	if OS.get_name() != "Windows":
 		check(voice._backend_choice.selected == -1, "no pretend Windows backend in headless Linux")
 		check(not Runtime.backend_available(voice.model_path, "vosk"), "unsupported platform status")
@@ -48,7 +49,7 @@ func run() -> void:
 	cfg.save(fake._settings_file)
 	root.add_child(fake)
 	var choices := fake.get_backend_options()
-	check(choices.size() == 2 and choices[0].selected and not choices[1].selected,"Vosk is default")
+	check(choices.size() == 3 and choices[0].selected and not choices[1].selected and not choices[2].selected,"Vosk is default")
 	check(fake.set_backend_preference("tone"), "settings can select available T-one")
 	choices = fake.get_backend_options()
 	check(choices[1].selected and not choices[0].selected,"settings selection is immediately readable")
@@ -62,6 +63,11 @@ func run() -> void:
 	check(not fake.set_backend_preference("tone") and not fake.set_backend_preference("random"), "unavailable and unknown backend refused")
 	fake._backend = "tone"
 	check(fake.get_backend_options()[0].selected, "missing stored optional pack falls back to Vosk")
+	check(fake.set_backend_preference("vosk_classic"),"classic Vosk preference saved")
+	check(fake.get_backend_options()[2].selected and fake._backend_label() == "Vosk (классический)","classic Vosk effective label")
+	fake.models["vosk"] = false
+	fake._backend = "vosk"
+	check(fake.get_backend_options()[2].selected,"fallback choice when command worker is absent")
 	fake.queue_free()
 	DirAccess.remove_absolute(fake._settings_file)
 	voice.queue_free()

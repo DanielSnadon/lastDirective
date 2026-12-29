@@ -50,7 +50,7 @@ func both_ready() -> bool:
 	return ready_count() == 2
 
 func can_act(game: Node) -> bool:
-	return active and not game.in_menu and not game.paused and not game.ended and not game.show_help and game.phase != "last_directive"
+	return active and not game.in_menu and not game.paused and not game.ended and game.phase != "last_directive"
 
 func set_ready(game: Node, player: int, value: bool, epoch := -1) -> bool:
 	if not can_act(game) or game.wave.active or game.wave.index >= game.wave.limit or game.pending_sale or player not in [1,2]:

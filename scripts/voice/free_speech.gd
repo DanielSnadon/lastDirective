@@ -14,14 +14,13 @@ const BUILD_VERBS := {
 }
 const TARGET_VERBS := {
 	"прокачай":"upgrade","усиль":"upgrade","улучши":"upgrade","улучшить":"upgrade","усилить":"upgrade","прокачать":"upgrade","улучшим":"upgrade","прокачиваем":"upgrade","усилим":"upgrade","улучшаем":"upgrade","повысить уровень":"upgrade","повысь уровень":"upgrade","подними уровень":"upgrade","добавь уровень":"upgrade","сделай улучшение":"upgrade","сделай апгрейд":"upgrade","апгрейд":"upgrade","апгрейдни":"upgrade","обнови":"upgrade","обновить":"upgrade",
+	"улучшение ветки":"upgrade","улучши ветку":"upgrade","улучшить ветку":"upgrade","прокачай ветку":"upgrade","прокачать ветку":"upgrade","повысить уровень ветки":"upgrade",
 	"почини":"repair","починить":"repair","ремонт":"repair","подлатай":"repair","отремонтируй":"repair","восстанови":"repair","восстановить":"repair","восстанавливай":"repair",
 	"активируй":"skill","активируй навык":"skill","включи навык":"skill","включи спецрежим":"skill","спецрежим":"skill","навык":"skill","прожми навык":"skill","используй навык":"skill","включи умение":"skill","активируй умение":"skill","включи способность":"skill","активируй способность":"skill","активировать способность":"skill","активировать навык":"skill","прожми умение":"skill","используй умение":"skill","примени навык":"skill","примени умение":"skill","применить навык":"skill","применить умение":"skill","используй особый навык":"skill","включи особую способность":"skill","способность башни":"skill","спец способность":"skill","суперспособность":"skill","включи суперспособность":"skill","активируй суперспособность":"skill",
 	"выбери":"select","выбрать":"select","выбери башню":"select","выдели":"select","выдели башню":"select","выдели позицию":"select","выбери позицию":"select","покажи позицию":"select","переключись":"select",
 	"смени цель":"target","сменить цель":"target","переключи цель":"target","смени приоритет":"target","сменить приоритет":"target","переключи приоритет":"target","переключи режим цели":"target",
 	"мощность":"branch_power","мощь":"branch_power","выбери мощность":"branch_power","выбери мощь":"branch_power","ветка мощи":"branch_power","выбери ветку мощь":"branch_power","выбери ветку мощность":"branch_power","выбери ветку мощности":"branch_power","путь мощи":"branch_power","путь мощности":"branch_power",
-	"путь импульс":"branch_power","путь метеор":"branch_power","путь призма":"branch_power","путь титан":"branch_power","путь маяк":"branch_power","путь молния":"branch_power","путь фокус":"branch_power",
 	"скорострельность":"branch_speed","выбери скорострельность":"branch_speed","темп":"branch_speed","выбери темп":"branch_speed","ветка темпа":"branch_speed","выбери ветку темпа":"branch_speed","выбери ветку темп":"branch_speed","путь темпа":"branch_speed",
-	"путь шквал":"branch_speed","путь иней":"branch_speed","путь рой":"branch_speed","путь купол":"branch_speed","путь полюс":"branch_speed","путь эхо":"branch_speed",
 }
 const OBJECT_ALIASES := {
 	"элитка":"aa_gun","элитку":"aa_gun","ракетка":"aa_gun","ракетку":"aa_gun","пэ вэ о":"aa_gun","п ве о":"aa_gun",
@@ -32,7 +31,7 @@ const OBJECT_ALIASES := {
 	"эр эл эс":"radar_tower","р эл эс":"radar_tower","радиолокатор":"radar_tower","радиолокационную башню":"radar_tower","катушку":"tesla","катушка":"tesla","радарную башню":"radar_tower","башню радара":"radar_tower","радарную установку":"radar_tower","катушка теслы":"tesla","катушку теслы":"tesla","теслу башню":"tesla","тесла башню":"tesla","электробашню":"tesla",
 	"снайперку":"sniper","снайперка":"sniper","снайперскую":"sniper","башню снайпера":"sniper","снайперскую позицию":"sniper","снайперскую вышку":"sniper"
 }
-const ABILITY_ALIASES := {"авиа":"airstrike","авианалет":"airstrike","артобстрел":"artillery","электроимпульс":"emp_flare"}
+const ABILITY_ALIASES := {"авиа удар":"airstrike","авиа":"airstrike","авианалет":"airstrike","артобстрел":"artillery","электроимпульс":"emp_flare"}
 const EXTRA_TACTICS := {
 	"ускорить":["speed","2"],"ускоряемся":["speed","2"],"в два раза быстрее":["speed","2"],"скорость два":["speed","2"],"скорость один":["speed","1"],"нормальная скорость":["speed","1"],"медленнее":["speed","1"],
 	"остановись":["pause",""],"останови игру":["pause",""],"пауза пожалуйста":["pause",""],"возобнови":["resume",""],"продолжи":["resume",""],"продолжить игру":["resume",""],
@@ -79,13 +78,51 @@ const CYRILLIC := "абвгдеёжзийклмнопрстуфхцчшщъыь�
 const SOUND_VOWELS := "аиу"
 static var _sound_tables := {}
 const REQUEST_LEADS := ["мне нужен","мне нужна","мне нужно","мне бы","мне хотелось","я хочу","хочу","нужен","нужна","можно","я бы хотел","я бы хотела","дайте мне"]
+# Literal player-visible branch names; keep the actual name, not a global
+# path index. Gameplay resolves the name against the placed tower's PATHS.
 const NAMED_BRANCHES := {
-	"импульс":"branch_power","импульса":"branch_power","метеор":"branch_power","метеора":"branch_power","призма":"branch_power","призму":"branch_power","призмы":"branch_power","титан":"branch_power","титана":"branch_power","маяк":"branch_power","маяка":"branch_power","молния":"branch_power","молнию":"branch_power","молнии":"branch_power","фокус":"branch_power","фокуса":"branch_power",
-	"шквал":"branch_speed","шквала":"branch_speed","иней":"branch_speed","инея":"branch_speed","рой":"branch_speed","роя":"branch_speed","купол":"branch_speed","купола":"branch_speed","полюс":"branch_speed","полюса":"branch_speed","эхо":"branch_speed",
-	"мощь":"branch_power","мощи":"branch_power","мощность":"branch_power","мощности":"branch_power","силу":"branch_power","сила":"branch_power","силы":"branch_power","урон":"branch_power","урона":"branch_power","на урон":"branch_power",
-	"темп":"branch_speed","темпа":"branch_speed","скорость":"branch_speed","скорости":"branch_speed","на скорость":"branch_speed","охват":"branch_speed","охвата":"branch_speed"
+	"импульс":"импульс","импульса":"импульс","импульсу":"импульс",
+	"метеор":"метеор","метеора":"метеор","метеору":"метеор",
+	"призма":"призма","призму":"призма","призмы":"призма","призме":"призма",
+	"титан":"титан","титана":"титан","титану":"титан",
+	"маяк":"маяк","маяка":"маяк","маяку":"маяк",
+	"молния":"молния","молнию":"молния","молнии":"молния",
+	"фокус":"фокус","фокуса":"фокус","фокусу":"фокус",
+	"шквал":"шквал","шквала":"шквал","шквалу":"шквал",
+	"иней":"иней","инея":"иней","инею":"иней",
+	"рой":"рой","роя":"рой","рою":"рой",
+	"купол":"купол","купола":"купол","куполу":"купол",
+	"полюс":"полюс","полюса":"полюс","полюсу":"полюс",
+	"эхо":"эхо",
 }
-const BRANCH_PREFIXES := ["путь ","ветка ","ветку ","специализацию ","выбери путь ","выбери ветку ","выбери специализацию ","возьми путь ","возьми ветку "]
+const GENERIC_BRANCHES := {
+	"мощь":"branch_power","мощи":"branch_power","мощность":"branch_power","мощности":"branch_power","силу":"branch_power","сила":"branch_power","силы":"branch_power","урон":"branch_power","урона":"branch_power","на урон":"branch_power",
+	"темп":"branch_speed","темпа":"branch_speed","скорость":"branch_speed","скорости":"branch_speed","скорострельность":"branch_speed","на скорость":"branch_speed","охват":"branch_speed","охвата":"branch_speed"
+}
+const BRANCH_PREFIXES := [
+	"выбери ветку ","выбрать ветку ","выбирай ветку ","возьми ветку ","выбираю ветку ",
+	"выбери путь ","выбрать путь ","возьми путь ","выбираю путь ",
+	"выбери специализацию ","выбрать специализацию ","выбираю специализацию ",
+	"улучшение ветки ","улучши ветку ","улучшить ветку ","прокачай ветку ","прокачать ветку ",
+	"ветка ","ветку ","ветки ","путь ","специализация ","специализацию "
+]
+const BRANCH_MARKERS := ["ветка","ветки","ветку","ветке","путь","пути","специализация","специализации","специализацию"]
+const SELECTED_UPGRADES := ["улучши выбранную башню","усиль выбранную башню","прокачай выбранную башню","улучшить выбранную башню","улучши эту башню","усиль эту башню","улучшение ветки","улучши ветку","улучшить ветку","прокачай ветку","прокачать ветку"]
+const SELECTED_TARGET := "@selected"
+# Player-visible branch skills. These names are independent from global
+# support and branch selection. Gameplay checks the actual tower's skill.
+const NAMED_SKILLS := {
+	"вспышка":"вспышка","вспышку":"вспышка","шквал":"шквал",
+	"метеорный круг":"метеорный круг","метеор ный круг":"метеорный круг","ледяное кольцо":"ледяное кольцо",
+	"звездный луч":"звездный луч","перехват":"перехват",
+	"титан":"титан","холодный след":"холодный след",
+	"подсветка":"подсветка","подсветку":"подсветка",
+	"теплый круг":"теплый круг","разряд":"разряд",
+	"северное сияние":"северное сияние","точный выстрел":"точный выстрел",
+	"тройное эхо":"тройное эхо"
+}
+const SKILL_PREFIXES := ["активируй навык ","активируй способность ","включи навык ","включи способность ","примени навык ","примени способность ","используй навык ","запусти способность ","запусти навык ","активируй ","включи ","примени ","используй ","навык ","способность "]
+
 const EXPLICIT_ANCHORS := ["поставь","построй","ставь","установи","строй","добавь","размести","возведи","сооруди","создай","выставь","расставь","сделай","собери","помести","вызови","дай","накрой","нанеси","примени","используй","улучши","усиль","прокачай","апгрейдни","повысь","подними","активируй","включи","выбери","выдели","смени","отправь","пошли","начни","запусти","начинай","покажи","закрой","открой","верни","вернись","останови","возобнови","продолжи","переключи","замедли","ускорь"]
 
 const LABELS := {
@@ -323,10 +360,14 @@ func has_negated_anchor(phrase: String) -> bool:
 
 
 func _orphan(words: PackedStringArray) -> bool:
+	var joined := " " + " ".join(words) + " "
+	for name: String in NAMED_SKILLS:
+		if joined.contains(" "+name+" "):
+			return true
 	# Exact vocabulary alone is not an instruction, and an orphan following
 	# a valid command often means the requested compound syntax is ambiguous.
 	for word: String in words:
-		if _p.Coordinates.resembles(word):
+		if _p.Coordinates.resembles(word) or word in BRANCH_MARKERS:
 			return true
 		if _p.FORMS["river"].has(word) or _p.FORMS["port"].has(word) or word in ["волна","волну","бой","старт","приказы","навык","умение","команда","команды","башню","башня","башни","башне","позицию","позиции","меню","справка","справку","помощь","карта","карты","карту","отряды","отрядов"] or _p.FORMS["build"].has(word) or _p.FORMS["ability"].has(word) or PLACE_ALIASES["river"].has(word) or PLACE_ALIASES["port"].has(word) or OBJECT_ALIASES.has(word) or ABILITY_ALIASES.has(word) or BUILD_VERBS.has(word) or TARGET_VERBS.has(word) or word in SEND_VERBS or UNIT_FORMS.has(word) or HEARD_PLACES.get(_map,{}).has(word):
 			return true
@@ -353,7 +394,7 @@ func _legacy_single(phrase: String) -> Dictionary:
 	if words.size() > 8:
 		return {}
 	for word: String in words:
-		if word in BREAKS or word in NEGATIVE or word in EXCLUSIVE or _p.Coordinates.resembles(word):
+		if word in BREAKS or word in NEGATIVE or word in EXCLUSIVE or word in BRANCH_MARKERS or _p.Coordinates.resembles(word):
 			return {}
 	var compact := phrase.replace(" ","")
 	if compact.length() not in range(5,64):
@@ -399,12 +440,31 @@ func _parse_single(phrase: String, context: String) -> Dictionary:
 		var unit := " ".join(words.slice(end))
 		if verb in SEND_VERBS and UNIT_FORMS.has(unit):
 			return _tactic("send",UNIT_FORMS[unit])
+	# A complete named selection may omit the address only when the
+	# already-highlighted game cell (or the explicit same-utterance context)
+	# is intended. Generic «выбери ветку темпа» still needs a target.
+	var branch := _named_branch(phrase)
+	if branch.begins_with("branch_named:"):
+		return _tactic(branch,context if context != "" else SELECTED_TARGET)
+	if phrase in SELECTED_UPGRADES:
+		return _tactic("upgrade_selected",context if context != "" else SELECTED_TARGET)
+	if not _branch_intent(words):
+		var named_skill := _named_skill_order(phrase,context)
+		if not named_skill.is_empty():
+			return named_skill
 	var targeted := _target_order(words,context)
 	if not targeted.is_empty():
 		return targeted
 	var reverse := _reverse_target_order(words,context)
 	if not reverse.is_empty():
 		return reverse
+	# Unknown or malformed branch requests must never fall through to a
+	# nearby ability, generic upgrade, or arbitrary fuzzy target verb.
+	if _branch_intent(words):
+		return {}
+	var support := _short_support_order(phrase,context)
+	if not support.is_empty():
+		return support
 	var object := _object_order(words)
 	if not object.is_empty():
 		return object
@@ -468,11 +528,69 @@ func _reverse_target_order(words: PackedStringArray, context: String) -> Diction
 	return found.values()[0] if found.size() == 1 else {}
 
 
-func _named_branch(phrase: String) -> String:
+static func _branch_intent(words: PackedStringArray) -> bool:
+	for word: String in words:
+		if word in BRANCH_MARKERS:
+			return true
+	return false
+
+
+static func _named_branch(phrase: String) -> String:
 	for prefix: String in BRANCH_PREFIXES:
 		if phrase.begins_with(prefix):
-			return NAMED_BRANCHES.get(phrase.trim_prefix(prefix),"")
+			var form := phrase.trim_prefix(prefix)
+			if NAMED_BRANCHES.has(form):
+				return "branch_named:" + NAMED_BRANCHES[form]
+			if GENERIC_BRANCHES.has(form):
+				return GENERIC_BRANCHES[form]
 	return ""
+
+
+func _named_skill_order(phrase: String, context: String) -> Dictionary:
+	var request := phrase
+	for prefix: String in SKILL_PREFIXES:
+		if request.begins_with(prefix):
+			request = request.trim_prefix(prefix)
+			break
+	var found := {}
+	for form: String in NAMED_SKILLS:
+		var action: String = "skill_named:" + NAMED_SKILLS[form]
+		if request == form:
+			var current := context if context != "" else SELECTED_TARGET
+			found[str([action,current])] = _tactic(action,current)
+		elif request.begins_with(form+" "):
+			var place := request.trim_prefix(form+" ")
+			for prep: String in PREPS:
+				if place.begins_with(prep+" "):
+					place = place.trim_prefix(prep+" ")
+					break
+			var target := _slot(place,false)
+			if target != "":
+				found[str([action,target])] = _tactic(action,target)
+	return found.values()[0] if found.size() == 1 else {}
+
+
+func _short_support_order(phrase: String, context: String) -> Dictionary:
+	# «Залп» applies to the visible selected cell; «Залп D6» and
+	# «Залп пять дэ» are exact grid shortcuts in every game phase.
+	# Legacy bare landmark shortcuts remain phase-dependent.
+	var forms: Dictionary = _p.FORMS["ability"].duplicate()
+	forms.merge(ABILITY_ALIASES)
+	var found := {}
+	for form: String in forms:
+		var ability: String = forms[form]
+		if phrase == form or phrase.replace(" ","") == form.replace(" ",""):
+			var current := context if context != "" else SELECTED_TARGET
+			found[str([ability,current])] = _tactic("support_selected:"+ability,current)
+		elif phrase.begins_with(form+" "):
+			var target: String = _p.Coordinates.resolve(phrase.trim_prefix(form+" "))
+			if target != "":
+				found[str([ability,target])] = _order("ability",target,ability)
+		elif phrase.ends_with(" "+form):
+			var target: String = _p.Coordinates.resolve(phrase.trim_suffix(" "+form))
+			if target != "":
+				found[str([ability,target])] = _order("ability",target,ability)
+	return found.values()[0] if found.size() == 1 else {}
 
 
 func _target_order(words: PackedStringArray, context: String) -> Dictionary:
@@ -497,12 +615,14 @@ func _target_order(words: PackedStringArray, context: String) -> Dictionary:
 		if action == "":
 			action = _lexeme(verb,TARGET_VERBS,{},false)
 		var exact_verb := action != ""
-		if action == "" and exact_slot != "":
+		if action == "" and exact_slot != "" and not _branch_intent(words):
 			action = _lexeme(verb,TARGET_VERBS,{},true)
-		if action == "" or (action == "repair" and not exact_verb):
+		if action == "" or (action == "repair" and not exact_verb) or (action == "skill" and not exact_verb and verb.contains(" ")):
+			continue
+		if _branch_intent(words) and not action.begins_with("branch_") and not (action == "upgrade" and verb in TARGET_VERBS and verb.contains("ветк")):
 			continue
 		var slot := exact_slot
-		if slot == "" and not referent and exact_verb and action != "repair":
+		if slot == "" and not referent and exact_verb and action != "repair" and not action.begins_with("branch_named:"):
 			slot = _slot(place,true)
 		if slot == "":
 			continue
@@ -520,7 +640,9 @@ func _target_order(words: PackedStringArray, context: String) -> Dictionary:
 			corrections.append(_correction(place,_slot_label(slot)))
 		if not corrections.is_empty():
 			candidate["correction"] = ", ".join(corrections)
-		found[str([action,slot])] = candidate
+		var identity := str([action,slot])
+		if not found.has(identity) or (not candidate.has("correction") and found[identity].has("correction")):
+			found[identity] = candidate
 	return found.values()[0] if found.size() == 1 else {}
 
 
@@ -868,7 +990,7 @@ func _adjacent_swap(a: String,b: String) -> bool:
 
 
 func _slot_label(slot: String) -> String:
-	return slot.to_upper() if _p.Coordinates.is_id(slot) else LABELS.get(slot,slot)
+	return "выбранная клетка" if slot == SELECTED_TARGET else slot.to_upper() if _p.Coordinates.is_id(slot) else LABELS.get(slot,slot)
 
 
 func _order(action: String, slot: String, id: String) -> Dictionary:
@@ -877,6 +999,15 @@ func _order(action: String, slot: String, id: String) -> Dictionary:
 
 func _tactic(action: String,arg: String) -> Dictionary:
 	var label: String = LABELS.get(action,action)
+	if action.begins_with("branch_named:"):
+		label = "Ветка «%s»" % action.trim_prefix("branch_named:").capitalize()
+	elif action == "upgrade_selected":
+		label = "Улучшить"
+	elif action.begins_with("skill_named:"):
+		var skill := action.trim_prefix("skill_named:").replace("звездный","звёздный").replace("теплый","тёплый")
+		label = "Навык «%s»" % (skill.left(1).to_upper()+skill.substr(1))
+	elif action.begins_with("support_selected:"):
+		label = LABELS.get(action.trim_prefix("support_selected:"),"Поддержка")
 	if action == "rival_map":
 		label = "Карта ИИ" if arg != "hide" else "Своя карта"
 	elif action == "orders_tab":
@@ -885,7 +1016,7 @@ func _tactic(action: String,arg: String) -> Dictionary:
 		label += " ×" + arg
 	elif arg != "":
 		label += " · " + _slot_label(arg)
-	return {"kind":"tactic","action":action,"arg":arg,"slot":arg if action in ["select","target","branch_power","branch_speed"] else "", "label":label}
+	return {"kind":"tactic","action":action,"arg":arg,"slot":arg if action in ["select","target","branch_power","branch_speed","upgrade_selected"] or action.begins_with("branch_named:") or action.begins_with("skill_named:") or action.begins_with("support_selected:") else "", "label":label}
 
 
 func _maintenance(request: Dictionary) -> Dictionary:

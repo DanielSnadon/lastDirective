@@ -33,6 +33,16 @@ GENERAL = ("следующая волна", "начать волну", "запу
            "не сдаваться", "держись", "держимся", "так держать", "мы справимся", "ура",
            "огонь на себя", "вызываю огонь на себя", "огонь по своим координатам")
 UNITS = ("пехоту", "бтр", "дрон", "танк", "бегуна", "тяжёлого", "тень", "искру", "щит", "мотылька")
+BRANCHES = ("импульс", "метеор", "призма", "призму", "титан", "маяк", "молния",
+            "фокус", "шквал", "иней", "рой", "купол", "полюс", "эхо",
+            "мощность", "мощи", "темпа", "скорострельность")
+# «метеорный» is absent as a single word in the bundled lexicon; the
+# explicit split form is mapped to the same literal in-game skill.
+SKILLS = ("вспышка", "шквал", "метеор ный круг", "ледяное кольцо",
+          "звёздный луч", "перехват", "титан", "холодный след", "подсветка",
+          "тёплый круг", "разряд", "северное сияние", "точный выстрел", "тройное эхо")
+SUPPORT = ("авиа удар", "авиация", "залп", "артиллерия", "импульс", "эми")
+
 
 
 def build():
@@ -65,6 +75,21 @@ def build():
     for obj in OBJECTS:
         phrases.update((obj, f"поставь {obj} на а один", f"построй {obj} на а один",
                         f"не ставь {obj}", f"не {obj} на а один"))
+    # All named in-game paths and skill names occur at the same finite
+    # grammar boundaries, including exact coordinate shorthand.
+    for branch in BRANCHES:
+        for lead in ("выбери ветку", "выбираю ветку", "путь", "улучшение ветки", "выбери специализацию"):
+            phrases.add(f"{lead} {branch}")
+            phrases.add(f"{lead} {branch} на дэ шесть")
+    for action in SKILLS + SUPPORT:
+        phrases.add(action)
+        phrases.add(f"активируй {action}")
+        phrases.add(f"включи навык {action} на дэ шесть")
+        for first in LETTERS + ROWS:
+            second = "а" if first in ROWS else "один"
+            phrases.add(f"{action} {first} {second}")
+            phrases.add(f"{action} на {first} {second}")
+    phrases.update(("улучшение ветки", "улучшение ветки на дэ шесть", "улучшить выбранную башню"))
     for unit in UNITS:
         phrases.update((f"отправь {unit}", f"пошли {unit}"))
     for row in ROWS:

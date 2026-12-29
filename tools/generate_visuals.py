@@ -2,9 +2,10 @@
 """Deterministic, original illustrated levels and purely decorative arcade figures.
 Run from anywhere with Python, Pillow and numpy. Rebuilds the nine new map PNGs
 and seven unique enemy GLBs; the original river artwork is not modified.
+Use --variants-only to regenerate only the six updated ordinary role figures.
 """
 from pathlib import Path
-import math, random, json, struct, io
+import math, random, json, struct, io, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -256,7 +257,7 @@ def make_map(name,index,data):
  path=ROOT/'assets/art/maps'/f'{name}_backdrop.png'; im.save(path,optimize=True)
  print(path.name,path.stat().st_size)
 
-if __name__=='__main__':
+if __name__=='__main__' and '--variants-only' not in sys.argv:
  for i,(name,data) in enumerate(MAPS.items()):make_map(name,i,data)
 
 # Compact glTF writer. Every part is non-functional sculptural geometry: no real
@@ -345,55 +346,106 @@ def figure(name):
  'colossus':{'plate':'#a18469','dark':'#605755','panel':'#bdb196','glow':'#f8a363','trim':'#dfbf7d'},
  }
  m=ArcadeModel(name.title(),palettes[name]);B=m.octbox;S=m.sph;J=m.jewel;L=m.branch
- if name in ('runner','spark'):
-  # Runner has a slanted silhouette, padded sleeves, rounded helmet and scarf.
-  spark=name=='spark';scale=1.09 if spark else 1
+ if name=='runner':
+  # Tall orange messenger with a streaming scarf, narrow shoulders and tall crest.
+  # Its profile is unmistakably upright, unlike the low Spark prism below.
   for side in (-1,1):
-   z=side*.067; foot=(.11 if side>0 else -.10,.04,z)
-   B(foot,(.14,.074,.082),'dark');L((-.018,.18,z),(foot[0],.07,z),.045,.033,'cloth');S((-.015,.17,z),(.078,.08,.08),'plate')
-   L((.0,.32,side*.11),(.10 if side<0 else -.06,.17,side*.16),.043,.035,'cloth');S((.09 if side<0 else -.06,.17,side*.16),(.07,.07,.07),'skin')
-  B((.018,.255,0),(.20,.20,.205),'cloth',.75); B((.075,.285,0),(.055,.15,.145),'plate',.6); S((.022,.407,0),(.19,.19,.185),'skin');S((-.008,.452,0),(.205,.118,.218),'plate'); B((.105,.425,0),(.042,.055,.16),'dark'); B((.125,.43,.01),(.018,.021,.11),'glow');B((-.03,.359,0),(.15,.06,.22),'scarf')
-  if spark:
-   # Decorative bright fin and three faceted glowing beads: a distinct silhouette.
-   B((-.135,.28,0),(.16,.18,.18),'dark',.9);J((-.17,.36,0),(.13,.22,.11),'glow');
-   for z in (-.105,.105):L((-.15,.20,z),(-.15,.36,z),.043,.043,'plate');J((-.15,.37,z),(.08,.09,.08),'glow')
-   J((.0,.535,0),(.08,.10,.055),'plate')
-  else:
-   m.poly([(-.03,.37,.09),(-.12,.34,.15),(-.25,.25,.18),(-.13,.30,.11),(-.12,.32,.07)],[[0,1,2,3],[0,3,4]],'scarf')
-   B((-.10,.27,0),(.10,.145,.16),'dark',.9); B((-.145,.28,0),(.035,.1,.11),'plate')
+   z=side*.073; x=side*.13
+   B((x,.035,z),(.15,.070,.075),'dark',.7)
+   L((-.015,.24,z),(x,.075,z),.039,.028,'cloth',5)
+   J((-.015,.22,z),(.09,.12,.08),'plate')
+   L((0,.365,side*.12),(.08 if side<0 else -.10,.22,side*.165),.036,.025,'cloth',5)
+   J((.08 if side<0 else -.10,.22,side*.165),(.075,.085,.075),'skin')
+  B((.01,.31,0),(.18,.22,.21),'cloth',.8)
+  J((.11,.34,0),(.12,.17,.13),'plate')
+  S((.035,.49,0),(.18,.16,.17),'skin',3,6)
+  B((.016,.53,0),(.20,.085,.20),'plate',.7)
+  B((.117,.50,0),(.028,.045,.15),'dark',.7)
+  B((.135,.51,0),(.015,.020,.10),'glow')
+  J((-.025,.605,0),(.10,.10,.08),'plate')
+  B((-.035,.416,0),(.19,.047,.22),'scarf')
+  # Trailing scarf with a clean triangular fork for a visible top-down signature.
+  m.poly([(-.07,.435,-.07),(-.08,.44,.07),(-.28,.36,.15),(-.23,.32,.01),(-.37,.28,-.04),(-.16,.37,-.11),(-.15,.42,0)],[[0,1,6],[1,2,3,6],[0,6,3,4,5]],'scarf')
+  B((-.12,.305,0),(.11,.16,.16),'dark',.8)
+ elif name=='spark':
+  # Low, three-pointed amber energy crawler with a tall, luminous central crystal.
+  # Uses no humanoid body or vehicle chassis; fins and glowing jewel are decorative.
+  J((0,.17,0),(.46,.20,.35),'dark')
+  B((.055,.16,0),(.29,.12,.30),'cloth',.8)
+  for side in (-1,1):
+   for x in (-.14,.12):
+    z=side*.165
+    L((x,.17,z*.65),(x-.04,.075,z*1.35),.034,.042,'plate',5)
+    J((x-.045,.06,z*1.35),(.19,.12,.13),'plate')
+    J((x-.035,.115,z*1.35),(.095,.06,.085),'glow')
+   m.poly([(-.12,.18,side*.12),(-.26,.15,side*.25),(-.10,.19,side*.24),(.08,.22,side*.13),(-.12,.25,side*.18)],[[0,1,2,3],[0,1,4],[1,2,4],[2,3,4],[3,0,4]],'scarf')
+  J((-.05,.37,0),(.21,.36,.23),'glow')
+  J((-.10,.27,0),(.32,.23,.33),'plate')
+  J((-.05,.40,0),(.115,.24,.125),'skin')
+  J((.22,.19,0),(.18,.15,.13),'glow')
  elif name=='heavy':
-  # Six faceted rolling toy pods, tall trapezoidal cabin and rear cargo cells.
-  for z in (-.205,.205):
-   for x in (-.23,0,.23):
-    L((x,.095,z-.046),(x,.095,z+.046),.094,.094,'dark',10);L((x,.095,z+.047),(x,.095,z+.051),.052,.052,'trim',8)
-  B((-.025,.145,0),(.72,.18,.355),'panel',.52);B((-.05,.26,0),(.49,.19,.34),'plate',.95); B((.18,.27,0),(.23,.115,.305),'dark',.8)
-  for z in (-.12,.12): B((.295,.24,z),(.035,.043,.07),'glow');B((-.21,.345,z),(.16,.065,.09),'trim')
-  B((-.12,.36,0),(.20,.075,.22),'panel',.8);S((-.12,.414,0),(.12,.10,.11),'glow')
+  # Broad, squat violet cargo-creature silhouette: four feet and stacked slabs.
+  # Strongly geometric, with two shoulder blocks and a luminous central crest.
+  for z in (-.23,.23):
+   for x in (-.19,.18):
+    B((x,.08,z),(.28,.15,.17),'dark',.65)
+    B((x,.16,z),(.25,.10,.19),'plate',.6)
+    B((x,.16,z+(.085 if z>0 else -.085)),(.13,.035,.025),'trim',.5)
+  B((-.03,.19,0),(.65,.20,.40),'panel',.65)
+  B((-.055,.31,0),(.43,.19,.37),'plate',.88)
+  for z in (-.19,.19):
+   B((-.075,.34,z),(.38,.17,.16),'plate',.8)
+   J((-.19,.43,z),(.16,.095,.15),'trim')
+  B((.235,.26,0),(.13,.14,.27),'dark',.7)
+  B((.31,.27,0),(.018,.04,.18),'glow')
+  J((-.08,.48,0),(.18,.17,.18),'glow')
+  B((-.08,.39,0),(.27,.055,.25),'trim',.6)
  elif name=='shield':
-  # Rounded shell and large upright decorative geometric crest, no cannon.
-  B((0,.095,0),(.59,.16,.37),'dark',.8);S((-.015,.205,0),(.58,.27,.39),'panel',5,10);S((-.08,.285,0),(.33,.17,.27),'plate');J((-.08,.36,0),(.15,.095,.16),'glow');
-  for z in (-.205,.205): B((.02,.16,z),(.31,.18,.10),'plate',.9)
-  # Heraldic crest like a beetle head: broad, serrated ornament.
-  m.poly([(.20,.09,-.23),(.25,.36,-.22),(.27,.44,0),(.25,.36,.22),(.20,.09,.23),(.33,.17,0),(.18,.24,0)],[[0,1,2,6],[2,3,4,6],[0,4,5,6],[0,1,2,5],[2,3,4,5],[0,4,5]],'plate')
-  J((.30,.32,0),(.08,.11,.13),'glow')
-  for z in (-.12,.12):B((.18,.19,z),(.045,.15,.04),'trim')
+  # Upright six-sided shield-bearing beetle sculpture, distinguished by a tall
+  # crest and bright central emblem instead of the heavy unit's stacked slabs.
+  B((-.08,.08,0),(.45,.145,.32),'dark',.9)
+  J((-.08,.21,0),(.52,.25,.37),'panel')
+  B((-.05,.25,0),(.23,.18,.27),'plate',.8)
+  for z in (-.17,.17):
+   J((-.13,.11,z),(.30,.18,.17),'plate')
+  # Two hexagonal planes around the same decorative plaque; beveled rim.
+  for inset,x,material in ((1.0,.205,'plate'),(.77,.245,'trim'),(.63,.268,'panel')):
+   yz=[(.11,-.19),(.30,-.24),(.56,-.17),(.63,0),(.56,.17),(.30,.24),(.11,.19),(.055,0)]
+   front=[(x,.32+(y-.32)*inset,z*inset) for y,z in yz]
+   back=[(x-.028,y,z) for _,y,z in front]
+   m.poly(front+back,[list(range(8)),list(range(8,16))]+[[i,(i+1)%8,(i+1)%8+8,i+8] for i in range(8)],material)
+  J((.29,.34,0),(.11,.25,.19),'glow')
+  J((-.10,.38,0),(.12,.14,.14),'trim')
  elif name=='shade':
-  # Low diamond body and curved decorative swept fins, hovering like a kite.
-  J((0,.43,0),(.44,.16,.23),'plate');J((-.04,.47,0),(.23,.08,.15),'panel');J((.15,.432,0),(.13,.09,.11),'glow')
+  # Dark narrow floating chevron, two independent swept fins and a bright eye.
+  J((.02,.46,0),(.52,.13,.19),'plate')
+  J((.23,.466,0),(.13,.09,.11),'glow')
+  J((-.24,.465,0),(.19,.09,.09),'trim')
+  J((0,.53,0),(.27,.11,.14),'panel')
   for side in (-1,1):
    z=side
-   vv=[(-.10,.42,.055*z),(.06,.43,.09*z),(-.17,.41,.30*z),(-.35,.405,.21*z),(-.10,.39,.13*z),(-.08,.44,.145*z)]
-   m.poly(vv,[[0,1,2,3],[0,3,4],[1,2,5],[2,3,5]],'dark');J((-.15,.425,.22*z),(.19,.03,.105),'panel');J((-.25,.423,.21*z),(.09,.035,.075),'glow')
-  J((-.27,.43,0),(.14,.07,.09),'trim')
+   # Slender curved fins, pronounced open space behind each body edge.
+   vv=[(.10,.45,.055*z),(.01,.47,.105*z),(-.31,.44,.32*z),(-.41,.42,.25*z),(-.17,.44,.13*z),(-.06,.53,.15*z)]
+   m.poly(vv,[[0,1,2,3,4],[0,1,5],[1,2,5],[2,3,5],[3,4,5],[4,0,5]],'dark')
+   J((-.22,.469,.235*z),(.23,.042,.085),'panel')
+   J((-.34,.462,.29*z),(.11,.045,.06),'glow')
+   J((-.03,.517,.12*z),(.12,.06,.085),'trim')
  elif name=='moth':
-  # Wing petals and a jewel core make a completely different floating profile.
-  S((.0,.49,0),(.28,.11,.18),'dark');J((.08,.53,0),(.22,.15,.14),'glow');J((-.18,.49,0),(.17,.08,.10),'plate')
-  for z in (-1,1):
-   # The two petals on each side are rounded faceted sculptures.
-   for x in (-.13,.13):
-    vv=[(x*.5,.485,.08*z),(x+.11,.47,.23*z),(x,.49,.36*z),(x-.11,.47,.28*z),(x-.125,.49,.135*z),(x,.445,.22*z),(x,.56,.235*z)]
-    m.poly(vv,[[i,(i+1)%5,5] for i in range(5)]+[[i,(i+1)%5,6]for i in range(5)],'plate' if x<0 else 'panel');J((x,.54,.245*z),(.11,.055,.13),'trim');J((x,.55,.31*z),(.06,.04,.055),'glow')
-   L((.14,.52,.06*z),(.29,.585,.13*z),.013,.009,'panel');J((.29,.585,.13*z),(.055,.045,.055),'glow')
+  # Broad four-petal floating moth like porcelain wings, generous curved profile
+  # and two decorative antenna bulbs; contrasts against Shade's narrow chevron.
+  J((0,.50,0),(.37,.13,.18),'dark')
+  J((.09,.55,0),(.21,.17,.16),'glow')
+  J((-.22,.49,0),(.16,.10,.13),'plate')
+  for side in (-1,1):
+   z=side
+   for x,radius in ((-.13,.26),(.13,.31)):
+    # Broad, rounded asymmetric petal with solid thickness and prominent jewel.
+    vv=[(x*.55,.505,.06*z),(x+radius*.67,.50,.23*z),(x+.10,.49,.39*z),(x-.05,.50,.43*z),(x-radius*.60,.49,.28*z),(x-.10,.51,.12*z),(x,.445,.255*z),(x,.58,.265*z)]
+    m.poly(vv,[[i,(i+1)%6,6]for i in range(6)]+[[i,(i+1)%6,7]for i in range(6)],'plate' if x<0 else 'panel')
+    J((x,.58,.27*z),(.18,.05,.22),'trim')
+    J((x+.03,.585,.35*z),(.105,.07,.095),'glow')
+   L((.16,.55,.06*z),(.31,.645,.13*z),.015,.009,'panel',5)
+   J((.315,.648,.13*z),(.085,.075,.075),'glow')
  elif name=='colossus':
   # A sculptural arcade golem boss with asymmetric slabs and visible orange runes.
   for side in (-1,1):
@@ -405,4 +457,5 @@ def figure(name):
  m.export(ROOT/'assets/art/enemies'/f'{name}.glb')
 
 if __name__=='__main__':
- for name in ('runner','heavy','shade','shield','spark','moth','colossus'):figure(name)
+ variants=('runner','heavy','shade','shield','spark','moth')
+ for name in variants if '--variants-only' in sys.argv else variants+('colossus',):figure(name)

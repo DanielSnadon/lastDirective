@@ -50,7 +50,13 @@ var difficulty_dialog: AcceptDialog
 var difficulty_controls := {}
 var voice_practice_dialog: AcceptDialog
 var voice_interpretation := ""
-var show_help := false
+const HelpSheet := preload("command_sheet.gd")
+var help_sheet := HelpSheet.new()
+var show_help := false:
+	set(value):
+		show_help=value
+		if is_instance_valid(help_sheet) and help_sheet.is_inside_tree():
+			help_sheet.exhibit(value,help_mode_hint())
 var tutorial := true
 var step := -1
 var pace := 1
@@ -112,9 +118,12 @@ func _ready() -> void:
 	buttons.mnav_motion.text = "Анимации · выкл." if ui.reduced_motion else "Анимации · вкл."
 	button("skip","Пропустить",1050,752,213,finish_tutorial)
 	button("speed","×1",605,8,90,tactical.bind("speed",""))
-	button("help","?",701,8,48,func() -> void: show_help = not show_help)
+	button("help","?",1224,8,44,toggle_help)
+	buttons.help.tooltip_text = "Голосовые команды · перетаскиваемый справочник · F1"
 	button("pause","Пауза",963,8,160,toggle_pause)
-	button("restart","Заново",1130,8,138,restart)
+	button("restart","Заново",1130,8,84,restart)
+	buttons.restart.add_theme_font_size_override("font_size",15)
+	buttons.restart.tooltip_text = "Начать матч заново"
 	button("start","Начать",1300,8,280,request_wave_start)
 	button("power","Мощь · 0",1300,335,136,pick_branch.bind("branch_power"))
 	button("speed_branch","Темп · 0",1444,335,136,pick_branch.bind("branch_speed"))
@@ -209,6 +218,8 @@ func _ready() -> void:
 	ui.configure_home_cards(buttons)
 	map_presenter.configure_buttons(buttons,MAPS,WaveManager.MAP_LIMITS,SLOTS)
 	ui.register_buttons(buttons)
+	hud.add_child(help_sheet)
+	help_sheet.closed.connect(func() -> void: show_help = false)
 	open_menu()
 
 func load_menu_preferences() -> void:
@@ -619,6 +630,8 @@ func attach(label: String, path: String) -> void:
 			module.connect("maintenance_requested",maintenance)
 		if module.has_signal("tower_skill_requested"):
 			module.connect("tower_skill_requested",activate_skill)
+		if module.has_signal("named_skill_requested"):
+			module.connect("named_skill_requested",activate_named_skill)
 	if module.has_signal("command_parsed"):
 		module.connect("command_parsed", command_received)
 	elif module.has_signal("command_received"):
@@ -740,7 +753,7 @@ func fit_ui_text(value: String, max_width: float, font_size: int) -> String:
 	return value.left(low)+"…"
 
 func voice_transcript_visible() -> bool:
-	return (with_voice or not practice_mode.is_empty()) and Time.get_ticks_msec() < phrase_until and not menu_dialog_open() and not show_help
+	return (with_voice or not practice_mode.is_empty()) and Time.get_ticks_msec() < phrase_until and not menu_dialog_open()
 
 func remember_phrase(value: String) -> void:
 	transcript = value
@@ -785,6 +798,7 @@ func menu_dialog_open() -> bool:
 	return false
 
 func close_menu_dialogs() -> void:
+	show_help = false
 	coop_lan.hide_lobby()
 	for dialog: Window in [audio_dialog,voice_practice_dialog,difficulty_dialog]:
 		if is_instance_valid(dialog):
@@ -1077,6 +1091,8 @@ func resize() -> void:
 		get_viewport().set("oversampling_override",maxf(1.0,scale.x))
 	if is_instance_valid(map_draw):
 		update_board_visuals()
+	if is_instance_valid(help_sheet) and help_sheet.is_inside_tree():
+		help_sheet.clamp_to_canvas()
 	queue_redraw()
 
 func button(key: String, caption: String, x: int, y: int, width: int, action: Callable) -> void:
@@ -1222,6 +1238,17 @@ func issue(action: String, key: String) -> void:
 func _input(event: InputEvent) -> void:
 	if menu_dialog_open():
 		return
+	if not in_menu and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and show_help:
+			show_help = false
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_F1 or (not entry_has_focus() and event.unicode == 63):
+			toggle_help()
+			get_viewport().set_input_as_handled()
+			return
+	if event is InputEventKey and help_sheet.owns_keyboard():
+		return
 	if coop_lan.mode == "phone" and not coop_lan.connected and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and not entry_has_focus():
 		coop_lan.reset_phone_pairing()
 		get_viewport().set_input_as_handled()
@@ -1280,7 +1307,7 @@ func _input(event: InputEvent) -> void:
 		request_directive()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if in_menu or voice_only() or show_help or orders_tab or rival_map_view:
+	if in_menu or voice_only() or orders_tab or rival_map_view:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		clear_preview()
@@ -1325,7 +1352,7 @@ func _process(dt: float) -> void:
 	update_rival_presentation(dt)
 	diorama.effects_enabled = motion_effects_active()
 	diorama.update_figures(towers,units,0.0 if paused or ended or (voice_only() and voice_failed()) else dt*pace,animation_time)
-	if ghost and (ghost_slot != selected or towers.has(selected) or paused or ended or show_help or orders_tab or wave.index >= wave.limit):
+	if ghost and (ghost_slot != selected or towers.has(selected) or paused or ended or orders_tab or wave.index >= wave.limit):
 		clear_preview()
 	for shot: Dictionary in shots.duplicate():
 		if not paused:
@@ -1373,7 +1400,7 @@ func refresh() -> void:
 	for key: String in buttons:
 		var b: Button = buttons[key]
 		var menu_key := key in MAPS or key in ["voice","silent","learn","defense","duel","coop","coop_lan"] or campaign_menu_button(key)
-		var accessible := in_menu or not voice_only() or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill"]
+		var accessible := in_menu or not voice_only() or key in ["exit","menu","audio_pause","offline","retry","orders","rival_map","practice_refill","help"]
 		b.mouse_filter = Control.MOUSE_FILTER_STOP if accessible else Control.MOUSE_FILTER_IGNORE
 		b.focus_mode = Control.FOCUS_ALL if accessible else Control.FOCUS_NONE
 		if menu_key:
@@ -1404,13 +1431,14 @@ func refresh() -> void:
 	buttons.offline.visible = failed
 	buttons.exit.visible = failed
 	buttons.exit.position = Vector2(310,-47)
-	buttons.menu.visible = (paused or ended) and not show_help
-	buttons.audio_pause.visible = paused and not ended and not show_help
+	buttons.menu.visible = (paused or ended)
+	buttons.audio_pause.visible = paused and not ended
 	buttons.support.visible = not voice_only() and accepts_heat() and not paused
 	buttons.speed.text = "×%d" % pace
 	buttons.speed.disabled = wave.index >= wave.limit or ended
-	buttons.help.text = "×" if show_help else "?"
-	buttons.skip.visible = (not entry or not entry.visible) and step >= 0 and not show_help and not with_voice and not paused and not ended
+	buttons.help.text = "?"
+	buttons.help.tooltip_text = "Закрыть справочник · Esc / F1" if show_help else "Голосовые команды · перетаскиваемый справочник · F1"
+	buttons.skip.visible = (not entry or not entry.visible) and step >= 0 and not with_voice and not paused and not ended
 	var t: Tower = towers.get(selected)
 	var locked := paused or ended or phase == "last_directive"
 	for id: String in ["repair","demolish","upgrade","mode"]:
@@ -1421,7 +1449,7 @@ func refresh() -> void:
 		if t:
 			var path := "power" if id == "power" else "speed"
 			buttons[id].text = "%s · %d" % [t.branch_name(path),t.price()]
-			buttons[id].tooltip_text = t.branch_hint(path)
+			buttons[id].tooltip_text = t.branch_hint(path) + "\nСкажите: «Выбери ветку %s на %s»" % [t.branch_name(path),slot_label(selected)]
 	buttons.confirm.visible = pending_sale != null and not orders_tab
 	buttons.cancel.visible = buttons.confirm.visible
 	buttons.orders.visible = opponent_available()
@@ -1460,7 +1488,7 @@ func refresh() -> void:
 		buttons.skill.tooltip_text = data[2]
 		buttons.skill.icon = skill_icons.get(t.kind)
 		buttons.skill.disabled = not wave.active or t.recharge > 0 or paused or ended or phase == "last_directive" or t.profile.level < 3
-	buttons.directive.visible = not show_help and not voice_only() and phase == "last_directive" and not paused
+	buttons.directive.visible = not voice_only() and phase == "last_directive" and not paused
 	buttons.pause.text = "Продолжить" if paused else "Пауза"
 	buttons.start.disabled = ended or paused or wave.active
 	buttons.start.text = "Волна %d / %d" % [wave.index,wave.limit] if wave.active or ended else "Начать волну %d" % (wave.index+1)
@@ -1838,9 +1866,8 @@ func draw_overlay() -> void:
 	if not rival_map_view:
 		draw_enemy_health()
 		draw_traces()
-		if not show_help:
-			draw_task_panel()
-			draw_guidance()
+		draw_task_panel()
+		draw_guidance()
 	var field := Rect2(0,0,1280,720)
 	if phase in ["buildup","last_stand","last_directive"]:
 		var pulse := sin(pulse_angle) if motion_effects_active() else 0.0
@@ -1858,9 +1885,6 @@ func draw_overlay() -> void:
 				var length := span*(0.6+0.4*sin(i+animation_time*7))
 				for side: int in [0,1]:
 					overlay.draw_rect(Rect2((1280-length)*side,y,length,2),noise)
-	if show_help:
-		draw_guidance()
-		return
 	if paused:
 		banner(312,"ПАУЗА",PAPER)
 	elif phase == "last_directive":
@@ -1883,7 +1907,25 @@ func opponent_available() -> bool:
 	return not in_menu and duel and get("rival") != null
 
 func entry_has_focus() -> bool:
-	return is_instance_valid(entry) and entry.has_focus()
+	return (is_instance_valid(entry) and entry.has_focus()) or (is_instance_valid(help_sheet) and help_sheet.owns_keyboard())
+
+func help_mode_hint() -> String:
+	if coop.active:
+		if coop_lan.mode == "phone":
+			return "P1 — мышь/F2; P2 — браузер телефона. Оба подтверждают готовность. F6 — новый PIN при потере связи."
+		if coop_lan.is_network_host():
+			return "P1 — мышь/F2; P2 — тактическая LAN-панель. Оба подтверждают готовность."
+		return "P1 — мышь/F2. P2: J/L — клетка, I/K — действие, U — выполнить, O — готовность (крестовина, A, Y на геймпаде)."
+	if practice_active():
+		return "Полигон: проверяйте команды в игре, микрофон включается F3."
+	return "Клетки A1–P9 · F2 — текстовый приказ, если доступен."
+
+func toggle_help() -> void:
+	if in_menu or menu_dialog_open():
+		return
+	show_help = not show_help
+	refresh()
+	queue_redraw()
 
 func toggle_orders() -> void:
 	set_orders_view(not orders_tab)
@@ -1935,6 +1977,28 @@ func draw_rival_map() -> void:
 func tactical(action: String, arg: String) -> void:
 	if in_menu:
 		return
+	# Name-bearing voice choices cannot be converted to a generic path
+	# before we know which fictional game tower occupies this cell.
+	if action.begins_with("branch_named:") or action == "upgrade_selected" or action.begins_with("support_selected:"):
+		if paused or ended or phase == "last_directive":
+			return
+		var cell := selected if arg == "@selected" else resolve_slot(map_id,arg)
+		if not active_target_slots.has(cell):
+			message = "Выберите клетку с башней"
+			queue_redraw()
+			return
+		if orders_tab or rival_map_view:
+			apply_duel_view(false,false)
+		selected = cell
+		if action == "upgrade_selected":
+			issue("upgrade","")
+		elif action.begins_with("support_selected:"):
+			issue("ability",action.trim_prefix("support_selected:"))
+		else:
+			choose_named_branch(cell,action.trim_prefix("branch_named:"))
+		refresh()
+		queue_redraw()
+		return
 	match action:
 		"menu":
 			open_menu()
@@ -1946,7 +2010,7 @@ func tactical(action: String, arg: String) -> void:
 		"help","close_help":
 			if action == "close_help" and not show_help and step >= 0:
 				finish_tutorial()
-			show_help = action == "help"
+			show_help = action == "help" and not menu_dialog_open()
 		"speed":
 			if wave.index < wave.limit and not ended:
 				pace = (3-pace) if arg.is_empty() else (2 if arg == "2" else 1)
@@ -1980,7 +2044,7 @@ func clear_preview() -> void:
 
 func preview(kind: String) -> void:
 	clear_preview()
-	if in_menu or voice_only() or paused or ended or orders_tab or show_help or wave.index >= wave.limit or towers.has(selected) or not build_slots(map_id).has(selected):
+	if in_menu or voice_only() or paused or ended or orders_tab or wave.index >= wave.limit or towers.has(selected) or not build_slots(map_id).has(selected):
 		return
 	ghost = diorama.instance_for("towers/%s_0" % kind)
 	if ghost:
@@ -2035,39 +2099,6 @@ func update_lesson() -> void:
 		step = 2
 
 func draw_guidance() -> void:
-	if show_help:
-		var place := goal()
-		var lines := PackedStringArray([
-			"Выбери " + place + "   /   Пулемёт на " + place,
-			"Начать волну   /   Усиль " + place + "   /   Активируй " + place,
-			"Мощность на " + place + "   /   Скорострельность на " + place,
-			"Подлатай " + place + "   /   Снеси " + place + " → Подтверждаю снос",
-			"Ускорь   /   Обычная скорость   /   Пауза   /   Продолжить",
-			"Начать заново   /   Вернуться в меню"
-		])
-		if coop.active:
-			lines = PackedStringArray([
-				"P1 · щёлкните клетку, затем действие справа · F2 для текста",
-				"P2 · крестовина ←/→ или J/L: выбрать клетку",
-				"P2 · крестовина ↑/↓ или I/K: выбрать действие",
-				"P2 · A или U: выполнить выбранное действие",
-				"P1 · кнопка готовности / P2 · Y или O: подтвердить волну",
-				"Общий бюджет · после изменения плана подтвердите готовность заново"
-			])
-		if duel:
-			lines.append("Отправь пехоту   /   Пошли БТР   /   Отправь дрон   /   Пошли танк")
-		if accepts_heat():
-			lines.append("Держись!" if with_voice else "Поддержать · Пробел")
-		if phase == "last_directive":
-			lines.append("Огонь по своим координатам")
-		var panel := Rect2(190,83,900,520)
-		overlay.draw_rect(panel,INK)
-		overlay.draw_rect(panel,GOLD,false,2)
-		guide_text(130,("Телефон · Кооператив · " if coop_lan.mode == "phone" else "LAN · Кооператив · " if coop_lan.is_network_host() else "Кооператив · " if coop.active else "Приказы · ") + MAPS[map_id],GOLD)
-		for i: int in lines.size():
-			guide_text(183+i*42,lines[i],PAPER)
-		guide_text(573,"Закрыть помощь" if voice_only() else "F2 · Текстовый приказ     Esc · Закрыть помощь",GOLD)
-		return
 	if step < 0 or paused or ended or orders_tab or (entry and entry.visible):
 		return
 	var phrases := ["Пулемёт на "+goal(),"Начать волну","Усиль "+goal()]
@@ -2371,7 +2402,7 @@ func practice_step_hint() -> String:
 	return "✓ Все задания пройдены. Продолжайте в свободном режиме."
 
 func draw_practice_guidance() -> void:
-	if not practice_active() or practice_mode != "guided" or paused or ended or show_help:
+	if not practice_active() or practice_mode != "guided" or paused or ended:
 		return
 	var slot := practice_target_slot()
 	if not slot.is_empty():

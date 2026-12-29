@@ -24,13 +24,16 @@ func run() -> void:
 	check(art.transparent_bg and art.size == Vector2i(1280,720),"transparent figure overlay")
 	for id: String in MAP_IDS:
 		art.change_map(id)
-		check(art.terrain == null and art.inclined,"2D map layer: "+id)
+		check(is_instance_valid(art.terrain) and art.inclined,"true oblique terrain: "+id)
+		check(is_instance_valid(art.landscape.surface) and art.landscape.surface.mesh.get_surface_count() == 1,"painted terrain mesh: "+id)
+		check(art.landscape.decor_count > 0 and art.landscape.props.get_child_count() > 0,"regional 3D scenery: "+id)
 		check(art.backdrop != null,"missing illustration: "+id)
 		if art.backdrop:
 			check(is_equal_approx(float(art.backdrop.get_width()) / art.backdrop.get_height(),16.0/9.0),"illustration aspect: "+id)
 		for point: Vector2 in [Vector2(45,50),Vector2(600,180),Vector2(1200,650)]:
 			var projected: Vector2 = art.camera.unproject_position(art.project_ground(point))
-			check(projected.distance_to(point) < 0.1,"3D figure alignment: "+id)
+			check(projected.distance_to(art.screen_point(point)) < 0.1,"3D figure/board alignment: "+id)
+			check(art.logical_point(projected).distance_to(point) < 0.1,"inverse game coordinates: "+id)
 	var materials := {}
 	for code: String in FIGURES:
 		var key: String = "enemies/" + FIGURES[code]

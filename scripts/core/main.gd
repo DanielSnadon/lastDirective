@@ -14,6 +14,7 @@ var transcript_source := "Речь"
 var entry: LineEdit
 var shake := Vector2.ZERO
 var overlay := Node2D.new()
+var map_draw := Node2D.new() # visual coordinate space only; simulation stays logical
 var diorama := preload("diorama.gd").new()
 var rest_position := Vector2.ZERO
 var pulse_angle := 0.0
@@ -64,8 +65,11 @@ var campaign_report_visible := false
 
 func _ready() -> void:
 	add_child(diorama)
-	add_child(ground)
-	add_child(air)
+	add_child(map_draw)
+	map_draw.name = "ProjectedBoardEffects"
+	map_draw.add_child(ground)
+	map_draw.add_child(air)
+	command_executed.connect(adopt_render_nodes)
 	add_child(overlay)
 	overlay.z_index = 4
 	overlay.draw.connect(draw_overlay)
@@ -1020,7 +1024,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if paused or ended or phase == "last_directive" or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
 	for slot: String in SLOTS[map_id]:
-		if to_local(event.position).distance_to(SLOTS[map_id][slot]) <= 49:
+		if screen_to_board(to_local(event.position)).distance_to(SLOTS[map_id][slot]) <= 49:
 			selected = slot
 			if practice_active():
 				message = "Выбрано: "+NAMES[slot]
@@ -1040,6 +1044,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if in_menu:
+		map_draw.hide()
 		ui.advance(dt,buttons,true,menu_page)
 		queue_redraw()
 		return
@@ -1053,6 +1058,7 @@ func _process(dt: float) -> void:
 		shake = Vector2.from_angle(effect * 190) * 3
 	else:
 		shake = Vector2.ZERO
+	update_board_visuals()
 	diorama.effects_enabled = motion_effects_active()
 	diorama.update_figures(towers,units,0.0 if paused or ended or (voice_only() and voice_failed()) else dt*pace,animation_time)
 	if ghost and (ghost_slot != selected or towers.has(selected) or paused or ended or show_help or orders_tab or wave.index >= wave.limit):
@@ -1207,8 +1213,35 @@ func refresh() -> void:
 func note(x: float,y: float,s: String,size_px := 20,color := INK,width := -1) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_CENTER if width>0 else HORIZONTAL_ALIGNMENT_LEFT,width,size_px,color)
 
+func board_view_transform() -> Transform2D:
+	var projected: Transform2D = diorama.board_transform()
+	projected.origin += shake
+	return projected
+
+func board_to_screen(point: Vector2) -> Vector2:
+	# Coordinates local to Main (before the viewport resize transform).
+	return board_view_transform()*point
+
+func screen_to_board(point: Vector2) -> Vector2:
+	return board_view_transform().affine_inverse()*point
+
+func adopt_render_nodes(_command: Dictionary = {}) -> void:
+	# Tower logic uses its original local position. Keeping that transform
+	# while changing only the visual parent projects its existing 2D cues;
+	# no range, route, coordinates or simulation values are altered.
+	for t: Tower in towers.values():
+		if t.get_parent() != map_draw:
+			t.reparent(map_draw,false)
+
+func update_board_visuals() -> void:
+	map_draw.transform = board_view_transform()
+	map_draw.visible = not in_menu and not rival_map_view
+	adopt_render_nodes()
+
 func load_background(id: String) -> void:
+	shake = Vector2.ZERO
 	diorama.change_map(id)
+	update_board_visuals()
 	pulse_angle = 0
 
 func _draw() -> void:
@@ -1223,16 +1256,20 @@ func _draw() -> void:
 		draw_voice()
 		ui.draw_match_transition(self)
 		return
-	draw_set_transform(shake)
-	if not diorama.terrain:
+	# Actual textured terrain, road meshes, sidewalls and figures share the
+	# same Camera3D. A small projected grade/atmosphere layer adds sky color;
+	# physical and contact shadows are already in the 3D image.
+	if not is_instance_valid(diorama.terrain):
+		draw_set_transform_matrix(board_view_transform())
 		if diorama.backdrop:
 			draw_texture_rect(diorama.backdrop,Rect2(0,0,1280,720),false)
 		else:
 			draw_landscape()
 		draw_road()
-	diorama.draw_ground_lighting(self)
-	diorama.draw_contact_shadows(self,towers.values()+units,shake)
+	draw_set_transform(shake)
 	draw_texture(diorama.get_texture(),Vector2.ZERO)
+	draw_set_transform_matrix(board_view_transform())
+	diorama.draw_ground_lighting(self)
 	diorama.draw_atmosphere(self)
 	draw_set_transform(Vector2.ZERO)
 	draw_board()
@@ -1324,24 +1361,29 @@ func draw_road() -> void:
 
 func draw_board() -> void:
 	var road := PackedVector2Array(ROUTES[map_id])
+	draw_set_transform_matrix(board_view_transform())
 	if not wave.active and not ended:
 		for x: int in [52,112,172,232]:
 			var p: Vector2 = road[0] + road[0].direction_to(road[1])*x
 			draw_polyline(PackedVector2Array([p+Vector2(-12,-11),p,p+Vector2(-12,11)]),Color("b12f22"),5,true)
-	var base: Vector2 = road[-1] + Vector2(-92,-60)
+	# Labels are screen-aligned, while range/route outlines lie on the plane.
+	draw_set_transform(Vector2.ZERO)
+	var base: Vector2 = board_to_screen(road[-1]+Vector2(-92,-60))
 	draw_rect(Rect2(base,Vector2(92,34)),INK)
 	note(base.x+12,base.y+25,"ШТАБ",20,GOLD)
 	var t: Tower = towers.get(selected)
 	if not with_voice and not practice_active():
 		note(12,-20,MAPS[map_id] + " · F2",16,GOLD)
+	draw_set_transform_matrix(board_view_transform())
 	if ghost:
 		var point: Vector2 = SLOTS[map_id][ghost_slot]
 		draw_arc(point,Tower.DATA[ghost_kind][3],0,TAU,100,GOLD,3)
 	if t:
 		draw_arc(t.position,t.radius,0,TAU,96,Color(INK,0.45),2)
+	draw_set_transform(Vector2.ZERO)
 	for slot: String in marks:
-		var p: Vector2 = SLOTS[map_id][slot]
-		var marker: Vector2 = marks[slot]
+		var p: Vector2 = board_to_screen(SLOTS[map_id][slot])
+		var marker: Vector2 = board_to_screen(marks[slot])
 		var color := Color("b34627") if selected == slot else INK
 		var target_color := Color(color,1.0 if aiming() else 0.46)
 		draw_arc(marker,13,0,TAU,32,target_color,2)
@@ -1359,6 +1401,7 @@ func draw_board() -> void:
 		var w := ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+18
 		draw_rect(Rect2(p.x-w/2,p.y+32,w,27),INK)
 		note(p.x-85,p.y+53,title,18,PAPER,170)
+	draw_set_transform_matrix(board_view_transform())
 	for key: String in ABILITIES:
 		if buttons[key].is_hovered() and not buttons[key].disabled:
 			var center: Vector2 = marks[selected]
@@ -1375,6 +1418,7 @@ func draw_board() -> void:
 					origin.lerp(impact,b)+Vector2.UP*460*b*(1-b),Color("ca3928"),4)
 		draw_circle(impact,blast,Color(1,0.45,0,effect))
 		draw_arc(impact,blast,0,TAU,72,Color("ae4328"),4)
+	draw_set_transform(Vector2.ZERO)
 	ui.draw_side_panel(self)
 	draw_status(t)
 	if not wave.active and not ended and wave.index < wave.limit:
@@ -1427,7 +1471,7 @@ func draw_enemy_health() -> void:
 		if fraction >= 1.0 or fraction <= 0.0:
 			continue
 		for lift: int in [0, 9, 18]:
-			var bar := Rect2(enemy.position + Vector2(-13,-31-lift), Vector2(26,5))
+			var bar := Rect2(board_to_screen(enemy.position) + Vector2(-13,(-62 if enemy.kind=="X" else -31)-lift), Vector2(26,5))
 			var blocked := false
 			for other: Rect2 in occupied:
 				if other.intersects(bar):
@@ -1526,8 +1570,8 @@ func draw_rival_map() -> void:
 	note(24,36,"КАРТА СОПЕРНИКА",25,GOLD)
 	note(600,36,"Штаб %d/15     ·     Ресурсы %d" % [ceili(opponent.hp),opponent.money],20,PAPER,640)
 	opponent.draw(self,Rect2(24,60,1232,575))
-	note(24,666,"Красные — отряды  ·  Синие — позиции ИИ",19,PAPER)
-	note(24,692,"F4 — моя карта     ·     Игра продолжается",18,GOLD)
+	note(24,654,"Красные — отряды  ·  Синие — позиции ИИ",19,PAPER)
+	note(24,678,"F4 — моя карта     ·     Игра продолжается",18,GOLD)
 	ui.draw_side_panel(self)
 	draw_status(null)
 
@@ -1661,7 +1705,9 @@ func draw_guidance() -> void:
 	var phrases := ["Пулемёт на "+goal(),"Начать волну","Усиль "+goal()]
 	var point: Vector2 = SLOTS[map_id][lesson_slot()]
 	if step != 1:
+		overlay.draw_set_transform_matrix(board_view_transform())
 		overlay.draw_arc(point,44,0,TAU,48,GOLD,4)
+		overlay.draw_set_transform(Vector2.ZERO)
 	var b: Button = buttons[["mg_nest","start","upgrade"][step]]
 	if b.visible and (step == 1 or selected == lesson_slot()):
 		overlay.draw_rect(Rect2(b.position,b.size).grow(2),GOLD,false,3)
@@ -1679,8 +1725,8 @@ func enemy_trace(origin: Vector2, target: Vector2) -> void:
 
 func draw_traces() -> void:
 	for shot: Dictionary in shots:
-		var a: Vector2 = shot.origin
-		var b: Vector2 = shot.target
+		var a: Vector2 = board_to_screen(shot.origin)
+		var b: Vector2 = board_to_screen(shot.target)
 		var progress := 1.0-float(shot.life)/0.26
 		var red := Color("ff4937")
 		if progress < 0.5:
@@ -1689,7 +1735,7 @@ func draw_traces() -> void:
 			overlay.draw_line(a,tip,red,3)
 		else:
 			overlay.draw_arc(b,37,0,TAU,48,Color(red,2-2*progress),5)
-			if not orders_tab and b.distance_to(SLOTS[map_id][selected]) < 2:
+			if not orders_tab and Vector2(shot.target).distance_to(SLOTS[map_id][selected]) < 2:
 				overlay.draw_rect(Rect2(1298,113,284,14),red,false,3)
 
 func draw_status(t: Tower) -> void:

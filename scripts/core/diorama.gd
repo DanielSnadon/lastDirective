@@ -3,6 +3,11 @@ extends SubViewport
 const Tower := preload("tower.gd")
 const Enemy := preload("enemy.gd")
 const RegionalLighting := preload("lighting.gd")
+const TerrainBoard := preload("terrain_board.gd")
+const Maps := preload("battle.gd")
+const CAMERA_PITCH := 39.0
+const CAMERA_YAW := 18.0
+const CAMERA_SPAN := 9.24
 const MODELS := {"I":"infantry","B":"apc","T":"tank","D":"drone",
 	"S":"runner","H":"heavy","C":"shade","V":"shield","R":"spark","M":"moth","X":"colossus"}
 var primitives := "--primitives" in OS.get_cmdline_user_args()
@@ -18,6 +23,10 @@ var inclined := false
 var backdrop: Texture2D
 var stage := Node3D.new()
 var terrain: Node3D
+var landscape := TerrainBoard.new()
+var view_matrix := Transform2D.IDENTITY
+var view_inverse := Transform2D.IDENTITY
+var shadow_material: StandardMaterial3D
 var library := {}
 var figures := {}
 
@@ -29,10 +38,10 @@ func _ready() -> void:
 	add_child(stage)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	camera.size = 7.2
-	camera.position = Vector3(6.4,12,3.6)
-	camera.rotation.x = -PI/2
+	camera.size = CAMERA_SPAN
+	camera.far = 60.0
 	stage.add_child(camera)
+	configure_camera()
 	# One stable directional shadow source, ambient sky, opposite fill and rim.
 	# No shadow-casting point lights or costly post effects in Compatibility.
 	world_light.environment = Environment.new()
@@ -68,21 +77,46 @@ func instance_for(key: String) -> Node3D:
 func change_map(id: String) -> void:
 	if is_instance_valid(terrain):
 		terrain.free()
-	terrain = null # flat, hand-illustrated backgrounds instead of terrain GLBs
-	inclined = true
-	camera.rotation.x = -deg_to_rad(40)
-	camera.position = Vector3(6.4,0,3.6) + camera.basis.z * 14
+	terrain = null
+	configure_camera()
 	lighting.configure(id,sun,fill,rim,world_light.environment)
 	lighting.advance(0.0,effects_enabled and not primitives)
 	accent_light.visible = false
 	var path := "res://assets/art/maps/%s_backdrop.png" % id
 	backdrop = load(path) if ResourceLoader.exists(path) else null
+	terrain = landscape.create(id,backdrop,Maps.ROUTES.get(id,[]),Maps.SLOTS.get(id,{}),primitives)
+	stage.add_child(terrain)
+	landscape.update_time(lighting.phase_weights)
+
+func configure_camera() -> void:
+	inclined = true
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = CAMERA_SPAN
+	# A fixed oblique view leaves a margin for visible tabletop sidewalls,
+	# top briefing and bottom radio/task UI. Every map uses the same camera.
+	camera.rotation_degrees = Vector3(-CAMERA_PITCH,CAMERA_YAW,0)
+	camera.position = Vector3(6.4,0,3.6) + camera.basis.z * 18.0
+	camera.make_current()
+	var o := camera.unproject_position(Vector3.ZERO)
+	var x := (camera.unproject_position(Vector3(12.8,0,0))-o)/1280.0
+	var y := (camera.unproject_position(Vector3(0,0,7.2))-o)/720.0
+	view_matrix = Transform2D(x,y,o)
+	view_inverse = view_matrix.affine_inverse()
+
+func board_transform() -> Transform2D:
+	return view_matrix
+
+func screen_point(point: Vector2) -> Vector2:
+	return view_matrix*point
+
+func logical_point(point: Vector2) -> Vector2:
+	return view_inverse*point
 
 
 # Main's custom 2D draw uses these three layers. The HUD is drawn afterwards,
 # so dimming and the atmospheric palette never touch controls or text.
 func draw_ground_lighting(canvas: CanvasItem) -> void:
-	lighting.draw_ground(canvas)
+	lighting.draw_ground(canvas,0.42)
 
 func draw_contact_shadows(canvas: CanvasItem, units: Array, shift: Vector2) -> void:
 	lighting.draw_shadows(canvas,units,shift)
@@ -196,12 +230,37 @@ func variant_primitive(body: Node3D, kind: String) -> void:
 
 
 func forget(id: int) -> void:
-	figures[id].slot.free()
+	if not figures.has(id):
+		return
+	if is_instance_valid(figures[id].slot):
+		figures[id].slot.free()
+	if is_instance_valid(figures[id].shadow):
+		figures[id].shadow.free()
 	figures.erase(id)
 
 func project_ground(point: Vector2) -> Vector3:
-	var depth := sin(deg_to_rad(40)) if inclined else 1.0
-	return Vector3(point.x/100,0,3.6+(point.y-360)/(100*depth))
+	# Positions remain in the original 1280x720 logical coordinate system;
+	# the camera's affine matrix handles presentation separately.
+	return Vector3(point.x/100.0,0,point.y/100.0)
+
+func contact_shadow(unit: Node2D) -> MeshInstance3D:
+	if not shadow_material:
+		shadow_material = StandardMaterial3D.new()
+		shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shadow_material.albedo_texture = lighting.soft_disc
+		shadow_material.albedo_color = Color(0.10,0.13,0.13,0.37)
+		shadow_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var size_m := 0.62 if unit is Tower else (0.65 if unit.kind=="X" else (0.38 if unit.air else 0.40))
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2.ONE*size_m
+	mesh.material = shadow_material
+	var shadow := MeshInstance3D.new()
+	shadow.name = "SoftContact"
+	shadow.mesh = mesh
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(shadow)
+	return shadow
 
 # All barrels point along local +X. Cache the leading face in head space.
 func muzzle_point(head: Node3D) -> Vector3:
@@ -219,8 +278,9 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		var anchor := Node3D.new()
 		anchor.name = "VisualSlot"
 		stage.add_child(anchor,true)
+		anchor.scale = Vector3.ONE*1.10
 		figures[id] = {"slot":anchor, "key":"", "model":null, "head":null,
-			"pose_phase":float(id % 19) * 0.31}
+			"shadow":contact_shadow(unit), "pose_phase":float(id % 19) * 0.31}
 		unit.tree_exiting.connect(forget.bind(id), CONNECT_ONE_SHOT)
 	var record: Dictionary = figures[id]
 	var slot: Node3D = record.slot
@@ -245,8 +305,9 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		unit.queue_redraw()
 	slot.visible = not turret or unit.integrity > 0
 	slot.position = project_ground(unit.position)
-	if inclined:
-		angle = atan2(sin(angle)/sin(deg_to_rad(40)),cos(angle))
+	# The soft contact patch sits on the real road/terrain under the figure.
+	record.shadow.position = slot.position + Vector3(0,.026,0)
+	record.shadow.visible = slot.visible
 	if turret and inclined:
 		var t := unit as Tower
 		var progress := clampf(1.0-t.accent/0.22,0,1)
@@ -256,7 +317,7 @@ func sync(unit: Node2D, key: String, angle: float, turret: bool) -> void:
 		var gun := unit as Tower
 		gun.muzzle = Vector2.ZERO
 		if record.tip != Vector3.ZERO:
-			gun.muzzle = camera.unproject_position(record.head.to_global(record.tip)) - gun.position
+			gun.muzzle = logical_point(camera.unproject_position(record.head.to_global(record.tip))) - gun.position
 	elif not turret:
 		slot.rotation.y = -angle
 
@@ -293,6 +354,7 @@ func animate_enemy(e: Enemy, record: Dictionary, dt: float, enabled: bool) -> vo
 func update_figures(towers: Dictionary, units: Array[Enemy], dt := 0.0, simulation_time := -1.0) -> void:
 	var dynamic_enabled := effects_enabled and not primitives
 	lighting.advance(dt,dynamic_enabled,simulation_time)
+	landscape.update_time(lighting.phase_weights)
 	var spotlight: Node2D = null
 	var strength := 0.0
 	for t: Tower in towers.values():

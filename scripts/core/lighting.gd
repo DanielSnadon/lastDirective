@@ -70,9 +70,9 @@ func configure(region: String, key: DirectionalLight3D, fill: DirectionalLight3D
 	environment.ambient_light_energy = profile.ambient_energy
 	environment.ambient_light_sky_contribution = 0.0
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	# The key points along local -Z. In screen space its horizontal opposite is
-	# the direction of the cast shadow, with the same 40° map projection.
-	shadow_direction = Vector2(-key.basis.z.x,-key.basis.z.z*sin(deg_to_rad(40))).normalized()
+	# Logical ground is now projected through the camera's oblique matrix.
+	# The grading atlas follows the light in actual ground coordinates.
+	shadow_direction = Vector2(-key.basis.z.x,-key.basis.z.z).normalized()
 	if shadow_direction.is_zero_approx():
 		shadow_direction = Vector2(0.7,0.5).normalized()
 	if not soft_disc:
@@ -164,7 +164,7 @@ func apply_match_time(seconds: float) -> void:
 	rim_light.light_energy = float(profile.rim_energy)*(w.x+1.24*w.y+1.44*w.z+1.23*w.w)
 	sky_environment.ambient_light_color = phase_color(profile.ambient,Color("b8aebd"),Color("94accd"),Color("c3c0d0"),0.72)
 	sky_environment.ambient_light_energy = float(profile.ambient_energy)*(w.x+0.96*w.y+0.80*w.z+0.94*w.w)
-	var direction := Vector2(-key_light.basis.z.x,-key_light.basis.z.z*sin(deg_to_rad(40)))
+	var direction := Vector2(-key_light.basis.z.x,-key_light.basis.z.z)
 	if not direction.is_zero_approx():
 		shadow_direction = direction.normalized()
 
@@ -196,22 +196,22 @@ func advance(dt: float, enabled: bool, sim_time := -1.0) -> void:
 	if absf(match_time-last_light_update) >= 0.095 or match_time < last_light_update:
 		apply_match_time(match_time)
 
-func draw_ground(canvas: CanvasItem) -> void:
+func draw_ground(canvas: CanvasItem, amount := 1.0) -> void:
 	if light_map:
-		canvas.draw_texture_rect(light_map,FIELD,false)
+		canvas.draw_texture_rect(light_map,FIELD,false,Color(1,1,1,amount))
 	# Color filters dim only the world, not menus or labels. Drawing all three
 	# weighted maps makes transitions continuous, including dawn/day seam.
 	for i: int in phase_maps.size():
 		var weight: float = phase_weights[i+1]
 		if weight > 0.004:
-			canvas.draw_texture_rect(phase_maps[i],FIELD,false,Color(1,1,1,weight))
+			canvas.draw_texture_rect(phase_maps[i],FIELD,false,Color(1,1,1,weight*amount))
 	if not weather_active or not soft_disc:
 		return
 	# Slow drifting broad sunlight patches or reflected cloud shadows. Bounded
 	# inside the field so HUD, dialogue and map markers remain perfectly legible.
 	var weather: String = profile.weather
 	var tint: Color = profile.sun if weather in ["pollen","salt","dust"] else profile.fill
-	var strength := (0.052 if weather == "pollen" else 0.036)*(1.0-0.55*phase_weights.z)
+	var strength := (0.052 if weather == "pollen" else 0.036)*(1.0-0.55*phase_weights.z)*amount
 	for i: int in 3:
 		var center := Vector2(250.0+i*370.0+sin(clock*0.075+i*2.7)*50.0,220.0+cos(clock*0.11+i*2.2)*95.0+i*46.0)
 		var spread := Vector2(370.0,235.0)

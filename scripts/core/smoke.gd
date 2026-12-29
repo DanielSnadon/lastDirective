@@ -26,7 +26,7 @@ func press(point: Vector2) -> void:
 
 func click(slot: int, key: String) -> void:
 	var point: Vector2 = game.SLOTS[game.map_id].values()[slot]
-	press(game.to_global(point))
+	press(game.to_global(game.board_to_screen(point)))
 	game.refresh()
 	var button: Button = game.buttons[key]
 	press(button.get_global_rect().get_center())

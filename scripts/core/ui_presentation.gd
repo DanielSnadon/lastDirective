@@ -1,6 +1,8 @@
 extends RefCounted
 ## Pure presentation. No gameplay state, hitbox animation, or background input capture.
 
+const DossierSkin := preload("res://scripts/core/dossier_skin.gd")
+
 const DEEP := Color("102026")
 const NIGHT := Color("182c32")
 const SURFACE := Color("243c40")
@@ -87,15 +89,15 @@ func register_button(key: String, b: Button) -> void:
 	var fill: Color = colors[0]
 	var border: Color = colors[1]
 	var foreground: Color = colors[2]
-	var card := key.begins_with("mhome_")
-	var base := box(Color.TRANSPARENT if card else fill,Color.TRANSPARENT if card else border,6,1,not card)
-	# The same local style box is used for the native interactive states. Its
-	# colors are interpolated in advance(), so native state switches don't jump.
+	var card := key.begins_with("mhome_") or b.has_meta("illustrated_map_card")
+	var base: StyleBox = StyleBoxEmpty.new() if card else DossierSkin.button_style(DossierSkin.NORMAL,DossierSkin.panel_tint(fill))
+	# Native hit targets use one local nine-sliced art style for interactive
+	# states. Their margins never change; advance() changes the material only.
 	for state: String in ["normal","hover","pressed","hover_pressed"]:
 		b.add_theme_stylebox_override(state,base)
-	var disabled := box(Color.TRANSPARENT if card else Color("203237"),Color.TRANSPARENT if card else Color("3c5051"),6,1,false)
+	var disabled: StyleBox = StyleBoxEmpty.new() if card else DossierSkin.button_style(DossierSkin.DISABLED)
 	b.add_theme_stylebox_override("disabled",disabled)
-	var focus := box(Color.TRANSPARENT,Color("f4d28e"),6,2,false)
+	var focus := DossierSkin.button_style(DossierSkin.FOCUS)
 	focus.draw_center = false
 	b.add_theme_stylebox_override("focus",focus)
 	var caption := Color.TRANSPARENT if card else foreground
@@ -156,17 +158,16 @@ func advance(dt: float, buttons: Dictionary, in_menu: bool, page: String) -> voi
 			continue
 		if is_equal_approx(old_hover,record.hover) and is_equal_approx(old_press,record.press):
 			continue
-		var base: StyleBoxFlat = record.base
+		var base: StyleBoxTexture = record.base
 		var fill: Color = record.fill
 		var outline: Color = record.border
 		var active := GOLD if b.toggle_mode else outline
 		fill = fill.lerp(Color("5a6050"),record.press*0.52 if b.toggle_mode else 0.0)
 		fill = fill.lightened(record.hover*0.12).darkened(record.press*0.10 if not b.toggle_mode else 0.0)
 		outline = outline.lerp(active,record.press).lerp(Color("f3d9a6"),record.hover*0.48)
-		base.bg_color = fill
-		base.border_color = outline
-		# Border width is fixed throughout the interaction; minimum sizes and
-		# hit rectangles therefore never fluctuate as the pointer crosses edges.
+		base.texture = DossierSkin.button_texture(record.hover,record.press)
+		base.modulate_color = DossierSkin.panel_tint(fill).lerp(outline.lightened(0.45),record.hover*0.10)
+		# Slice and content margins remain fixed at every interaction state.
 	for key: String in stat_glow:
 		stat_glow[key] = 0.0 if reduced_motion else move_toward(float(stat_glow[key]),0.0,delta*1.7)
 	integrity_fill = integrity_goal if reduced_motion else lerpf(integrity_fill,integrity_goal,blend)
@@ -227,7 +228,8 @@ func chamfer(rect: Rect2, corner: float) -> PackedVector2Array:
 
 func panel(c: CanvasItem, rect: Rect2, fill: Color, border: Color, corner := 8.0) -> void:
 	var points := chamfer(rect,corner)
-	c.draw_colored_polygon(points,fill)
+	var variant := "tag" if rect.size.y <= 46 else "card" if rect.size.y <= 320 else "panel"
+	DossierSkin.draw_panel(c,rect,fill,variant)
 	points.append(points[0])
 	c.draw_polyline(points,border,1.5,true)
 
@@ -253,7 +255,7 @@ func draw_menu_frame(c: CanvasItem, backdrop: Texture2D, page: String, version: 
 	var shell := Rect2(110,-12,1380,730)
 	panel(c,shell,Color("162a30ef"),Color("b8a47a9a"),14)
 	panel(c,shell.grow(-6),Color(0,0,0,0),Color("8aa2a13b"),10)
-	c.draw_rect(Rect2(123,44,1354,61),Color("101f25cc"))
+	DossierSkin.draw_panel(c,Rect2(123,44,1354,61),Color("101f25cc"),"tag")
 	c.draw_line(Vector2(148,106),Vector2(1450,106),Color("769a9688"),1,true)
 	c.draw_rect(Rect2(150,104,72,3),GOLD)
 	# Original abstract archive mark: diamond, signal dot and ring (not a flag).
@@ -303,7 +305,7 @@ func draw_home(c: CanvasItem, done: int, total: int, trained: bool, buttons: Dic
 		cover(c,map_image(CARD_MAPS[i]),image_rect,Color("b5c2b9").lightened(skill*0.15))
 		fade_gradient(c,image_rect,Color("101b2060"),Color("112126c5"),8)
 		var badge := Rect2(x+17,276,260,25)
-		c.draw_rect(badge,Color("12282ed9"))
+		DossierSkin.draw_panel(c,badge,Color("12282ed9"),"tag")
 		title(c,badge.position+Vector2(10,18),cards[i][2],13,AQUA,242,true)
 		var mark := Rect2(x+382,278,23,23)
 		c.draw_rect(mark,Color("101f24be"))
@@ -336,13 +338,13 @@ func draw_menu_transition(c: CanvasItem) -> void:
 
 func draw_match_frame(c: CanvasItem) -> void:
 	c.draw_rect(Rect2(0,-55,1600,800),DEEP)
-	fade_gradient(c,Rect2(0,-55,1600,55),Color("304a4c"),NIGHT,6)
+	DossierSkin.draw_panel(c,Rect2(0,-55,1600,55),Color("304a4c"),"tag")
 	c.draw_rect(Rect2(0,-1,1600,1),Color("9eb3a4aa"))
 
 func draw_side_panel(c: CanvasItem) -> void:
 	var rect := Rect2(1280,0,320,720)
 	c.draw_rect(rect,NIGHT)
-	fade_gradient(c,rect,Color("293f42"),Color("15282f"))
+	DossierSkin.draw_panel(c,rect,Color("293f42"),"panel")
 	c.draw_rect(Rect2(1280,0,3,720),Color("ab9967"))
 	c.draw_line(Vector2(1291,71),Vector2(1588,71),Color("77948e66"),1,true)
 	c.draw_line(Vector2(1291,659),Vector2(1588,659),Color("77948e66"),1,true)

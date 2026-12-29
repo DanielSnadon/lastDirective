@@ -69,14 +69,27 @@ func run() -> void:
 	check(game.buttons.mhome_campaign.get_global_rect().is_equal_approx(card_rect),"card geometry preserved")
 	var nav: Button = game.buttons.mnav_quick
 	var hit := nav.get_global_rect()
-	var base := nav.get_theme_stylebox("normal") as StyleBoxFlat
+	var base := nav.get_theme_stylebox("normal") as StyleBoxTexture
 	check(base == nav.get_theme_stylebox("hover") and base == nav.get_theme_stylebox("pressed"),"same interpolated style across native states")
-	var border := base.border_width_left
+	var border := base.texture_margin_left
+	check(base.texture != null and base.texture.resource_path.ends_with("button_normal.png"),"normal button uses original PNG")
+	var disabled := nav.get_theme_stylebox("disabled") as StyleBoxTexture
+	check(disabled.texture.resource_path.ends_with("button_disabled.png") and disabled.texture_margin_left == border,"disabled uses matched PNG slices")
+	var focus := nav.get_theme_stylebox("focus") as StyleBoxTexture
+	check(focus.texture.resource_path.ends_with("focus.png") and not focus.draw_center,"visible image focus ring")
 	nav.grab_focus()
 	game.ui.advance(0.06,game.buttons,true,game.menu_page)
 	check(game.ui.hover_amount("mnav_quick") > 0 and game.ui.hover_amount("mnav_quick") < 1,"focus interpolation")
 	game.ui.advance(0.1,game.buttons,true,game.menu_page)
-	check(nav.get_global_rect().is_equal_approx(hit) and base.border_width_left == border,"hover never moves hitbox")
+	check(nav.get_global_rect().is_equal_approx(hit) and base.texture_margin_left == border,"hover never moves hitbox")
+	check(base.texture.resource_path.ends_with("button_hover.png"),"hover material switches to original hover PNG")
+	var toggled: Button = game.buttons.mnav_motion
+	toggled.toggle_mode = true
+	toggled.set_pressed_no_signal(true)
+	game.ui.advance(0.1,game.buttons,true,game.menu_page)
+	check((toggled.get_theme_stylebox("pressed") as StyleBoxTexture).texture.resource_path.ends_with("button_pressed.png"),"pressed material switches to original pressed PNG")
+	toggled.set_pressed_no_signal(false)
+	toggled.toggle_mode = false
 	nav.release_focus()
 	press(game.buttons.mnav_motion.get_global_rect().get_center())
 	check(game.ui.reduced_motion,"motion toggle")

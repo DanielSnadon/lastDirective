@@ -22,6 +22,9 @@ var buttons := {}
 var hud := Control.new()
 const UIPresentation := preload("ui_presentation.gd")
 var ui := UIPresentation.new()
+const MapPresenter := preload("map_presenter.gd")
+const DossierSkin := preload("dossier_skin.gd")
+var map_presenter := MapPresenter.new()
 
 const MAPS := {"river":"Переправа","port":"Порт","canyon":"Каньон","tundra":"Тундра","marsh":"Болота",
 	"forest":"Чаща","station":"Станция","quarry":"Карьер","islands":"Острова","ridge":"Хребет"}
@@ -157,7 +160,7 @@ func _ready() -> void:
 	buttons.skill.add_theme_constant_override("icon_max_width",32)
 	button("exit","Меню",12,8,126,open_menu)
 	for id: String in ["coin","heart","wave","speed","repair","demolish"]:
-		var path := "res://assets/ui/hud/%s.svg" % id
+		var path := "res://assets/ui/field_dossier/icon_%s.png" % id
 		if ResourceLoader.exists(path):
 			icons[id] = load(path)
 			if buttons.has(id):
@@ -175,6 +178,7 @@ func _ready() -> void:
 	diorama.change_map("river")
 	build_thumbnails()
 	ui.configure_home_cards(buttons)
+	map_presenter.configure_buttons(buttons,MAPS,WaveManager.MAP_LIMITS,SLOTS)
 	ui.register_buttons(buttons)
 	open_menu()
 
@@ -460,12 +464,14 @@ func draw_menu() -> void:
 		"quick":
 			ui.draw_mode_chrome(self)
 			note(230,150,"ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
+			map_presenter.draw_map_selector(self,ui,buttons,MAPS,chosen_map,ROUTES,SLOTS,WaveManager.MAP_LIMITS)
 			note(230,358,"РЕЖИМ ИГРЫ",17,PAPER,1140)
 			note(230,502,"СПОСОБ УПРАВЛЕНИЯ",17,GOLD,1140)
 			note(230,655,"Сыграйте отдельно от сюжета. Прогресс кампании не меняется.",18,PAPER,1140)
 		"training":
 			ui.draw_mode_chrome(self)
 			note(230,150,"ПОЛИГОН · ВЫБЕРИТЕ КАРТУ",24,GOLD,1140)
+			map_presenter.draw_map_selector(self,ui,buttons,MAPS,chosen_map,ROUTES,SLOTS,WaveManager.MAP_LIMITS)
 			note(230,358,"ПРАКТИЧЕСКИЕ ЗАДАЧИ ИЛИ СВОБОДНЫЙ РЕЖИМ",17,PAPER,1140)
 			note(230,454,"1500 кредитов · пять простых шагов · волны по кнопке",19,PAPER,1140)
 			note(230,489,"Мышь и F2 работают всегда; микрофон необязателен.",18,GOLD,1140)
@@ -538,7 +544,7 @@ func draw_campaign_map() -> void:
 		status = "Закрыто: " + campaign.missing_titles(campaign.selected,SLOTS)
 	menu_wrap(1050,y+4,status,398,16,color)
 	if campaign.storage_error:
-		note(1050,652,"Сохранение недоступно · проверьте папку игры",14,GOLD)
+		note(1050,677,"Сохранение недоступно · проверьте папку игры",12,GOLD)
 func attach(label: String, path: String) -> void:
 	var module := get_node_or_null(label)
 	if not module and ResourceLoader.exists(path):
@@ -730,6 +736,15 @@ func configure_dialog(dialog: AcceptDialog, title: String, ok_text: String, pref
 	dialog.ok_button_text = ok_text
 	dialog.transient = true
 	dialog.exclusive = true
+	# Same image-based skin for native dialogs, without baking any input text.
+	var theme := Theme.new()
+	theme.set_stylebox("panel","AcceptDialog",DossierSkin.button_style(DossierSkin.PANEL))
+	for kind: String in ["Button","OptionButton"]:
+		for state: String in ["normal","hover","pressed","disabled","focus"]:
+			var texture: Texture2D = {"normal":DossierSkin.NORMAL,"hover":DossierSkin.HOVER,"pressed":DossierSkin.PRESSED,"disabled":DossierSkin.DISABLED,"focus":DossierSkin.FOCUS}[state]
+			theme.set_stylebox(state,kind,DossierSkin.button_style(texture))
+	theme.set_color("font_color","Label",PAPER)
+	dialog.theme = theme
 	var bounds := bounded_dialog_size(preferred)
 	dialog.min_size = Vector2i(mini(bounds.x,320),mini(bounds.y,220))
 	add_child(dialog)
@@ -1359,6 +1374,11 @@ func draw_road() -> void:
 			for y: int in range(295,416,38):
 				draw_rect(Rect2(x-2,y,10,9),Color("f1c280"))
 
+# The view module may project the complete arena. Keep control labels upright
+# at its actual projected centers; the logical simulation stays unchanged.
+func map_ui_point(point: Vector2) -> Vector2:
+	return call("board_to_screen",point) if has_method("board_to_screen") else point
+
 func draw_board() -> void:
 	var road := PackedVector2Array(ROUTES[map_id])
 	draw_set_transform_matrix(board_view_transform())
@@ -1381,26 +1401,17 @@ func draw_board() -> void:
 	if t:
 		draw_arc(t.position,t.radius,0,TAU,96,Color(INK,0.45),2)
 	draw_set_transform(Vector2.ZERO)
+	var pointer := get_local_mouse_position()
+	if has_method("screen_to_board"):
+		pointer = call("screen_to_board",pointer)
 	for slot: String in marks:
-		var p: Vector2 = board_to_screen(SLOTS[map_id][slot])
-		var marker: Vector2 = board_to_screen(marks[slot])
-		var color := Color("b34627") if selected == slot else INK
-		var target_color := Color(color,1.0 if aiming() else 0.46)
-		draw_arc(marker,13,0,TAU,32,target_color,2)
-		draw_circle(marker,4,target_color)
-		var hex := PackedVector2Array()
-		for i: int in 6:
-			hex.append(p+Vector2.RIGHT.rotated(i*PI/3)*36)
-		if not towers.has(slot) or not towers[slot].modeled:
-			if not ghost or ghost_slot != slot:
-				draw_colored_polygon(hex,Color(GOLD,0.82) if selected == slot else Color(PAPER,0.48))
-		hex.append(hex[0])
-		draw_polyline(hex,color,4,true)
-		var suffix := " · %d" % towers[slot].profile.level if towers.has(slot) else ""
-		var title: String = NAMES[slot]+suffix
-		var w := ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+18
-		draw_rect(Rect2(p.x-w/2,p.y+32,w,27),INK)
-		note(p.x-85,p.y+53,title,18,PAPER,170)
+		var p := map_ui_point(SLOTS[map_id][slot])
+		var marker := map_ui_point(marks[slot])
+		var installed: Tower = towers.get(slot)
+		map_presenter.draw_slot(self,p,marker,NAMES[slot],installed.integrity if installed else -1,
+			installed.capacity() if installed else 0,installed.profile.level if installed else 0,
+			selected == slot,pointer.distance_to(SLOTS[map_id][slot]) <= 49,aiming(),
+			ghost != null and ghost_slot == slot,ui.clock,motion_effects_active())
 	draw_set_transform_matrix(board_view_transform())
 	for key: String in ABILITIES:
 		if buttons[key].is_hovered() and not buttons[key].disabled:

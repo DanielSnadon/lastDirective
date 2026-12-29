@@ -13,24 +13,33 @@ var _lock := Mutex.new()
 var _wake := Semaphore.new()
 var _pending := PackedVector2Array()
 var _epoch := 0
+var _max_pending := 96000
 var _stop := false
 var pid := -1
 
 
 func start(model: String, rate: int) -> Error:
+	# Bounded backlog, in frames at the actual mix rate, not a fixed 48 kHz
+	# assumption. The worker's protocol caps each PCM request at 262144 bytes.
+	_max_pending = mini(131072, maxi(32000, rate * 2))
 	return _thread.start(_run.bind(model, rate))
 
 
-func submit(samples: PackedVector2Array, epoch: int) -> void:
+func submit(samples: PackedVector2Array, epoch: int) -> bool:
 	_lock.lock()
 	var wake := _pending.is_empty()
-	if epoch != _epoch or _pending.size() + samples.size() > 96000:
+	if epoch != _epoch:
 		_pending.clear()
+	if _pending.size() + samples.size() > _max_pending:
+		_pending.clear()
+		_lock.unlock()
+		return false
 	_epoch = epoch
 	_pending.append_array(samples)
 	_lock.unlock()
 	if wake:
 		_wake.post()
+	return true
 
 
 func close() -> void:
@@ -94,6 +103,8 @@ func _run(model: String, rate: int) -> void:
 			if done:
 				pipe.store_32(0)
 				break
+			if frames.is_empty():
+				continue
 			var data := PackedByteArray()
 			data.resize(frames.size() * 2)
 			for i: int in frames.size():

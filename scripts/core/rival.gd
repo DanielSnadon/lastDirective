@@ -25,6 +25,7 @@ class Gun:
 	var cooldown := 0.0
 	var impact: Vector2
 
+var limit := 12
 var hp := 15.0
 var money := 130
 var _path := Curve2D.new()
@@ -42,7 +43,8 @@ func _init() -> void:
 	reset()
 
 
-func reset() -> void:
+func reset(wave_limit := 12) -> void:
+	limit = maxi(1,wave_limit)
 	hp = 15.0
 	money = 130
 	_units.clear()
@@ -156,7 +158,7 @@ func _decide() -> String:
 			money -= BUILD
 			_build = 2.0
 		return ""
-	if _wave >= 12 or _send > 0.0 or critical:
+	if _wave >= limit or _send > 0.0 or critical:
 		return ""
 	var code := "I"
 	if _wave >= 6 and money >= COST.T:
@@ -171,6 +173,19 @@ func _decide() -> String:
 	_send = 9.0
 	return code
 
+
+# Read-only game-state snapshot for the full opposing-map screen.
+func snapshot() -> Dictionary:
+	var units: Array[Dictionary] = []
+	var buildings: Array[Dictionary] = []
+	var length := _path.get_baked_length()
+	for unit: Squad in _units:
+		units.append({"code":unit.code,"health":unit.health,"position":unit.position,
+			"progress":clampf(unit.distance / maxf(length,0.001),0,1)})
+	for gun: Gun in _guns:
+		buildings.append({"position":gun.position})
+	return {"hp":hp,"money":money,"wave":_wave,"remaining":_remaining,
+		"units":units,"buildings":buildings,"road":PackedVector2Array(ROAD)}
 
 func draw(canvas: CanvasItem, rect: Rect2) -> void:
 	var scale_px := minf(rect.size.x, rect.size.y)

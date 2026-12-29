@@ -65,7 +65,9 @@ func run() -> void:
 	var visual: Dictionary = game.diorama.figures[tower.get_instance_id()]
 	var slot: Node3D = visual.slot
 	check(visual.model.name == "Primitive" and visual.head.name == "TurretHead","primitive head")
-	for i: int in 4:
+	game.issue("upgrade","")
+	check(game.choose_branch("bridge","speed"),"specialization purchase")
+	for i: int in 2:
 		game.issue("upgrade","")
 	game.diorama.update_figures(game.towers,game.units)
 	check(game.money == 40 and confirmations == 4 and game.towers.bridge == tower,"upgrade cap")
@@ -102,8 +104,11 @@ func finale(win: bool) -> void:
 	game.money = 3000
 	for i: int in 6:
 		click(i,["mortar","aa_gun","at_gun","aa_gun","at_gun","aa_gun"][i])
-		for rank: int in 3:
-			game.issue("upgrade","")
+		game.issue("upgrade","")
+		var t: Node = game.towers[game.selected]
+		var path: String = "speed" if t.kind in ["mg_nest","aa_gun"] else "power"
+		check(game.choose_branch(game.selected,path),"select specialization")
+		game.issue("upgrade","")
 	var budget := game.money
 	var phases: Array[String] = []
 	var capture := func(phase: String) -> void: phases.append(phase)
@@ -154,8 +159,11 @@ func check_skills() -> void:
 	game.money = 5000
 	for i: int in 6:
 		click(i,game.Tower.DATA.keys()[i%5])
-		for rank: int in 3:
-			game.issue("upgrade","")
+		game.issue("upgrade","")
+		var t: Node = game.towers[game.selected]
+		var path: String = "speed" if t.kind in ["mg_nest","aa_gun"] else "power"
+		check(game.choose_branch(game.selected,path),"select specialization")
+		game.issue("upgrade","")
 	game.start_wave()
 	game.units[0].progress = 180
 	var first: Node = game.towers.bridge

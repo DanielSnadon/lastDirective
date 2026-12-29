@@ -2,6 +2,7 @@ extends Node
 
 signal voice_status_changed(state: String, detail: String)
 signal transcript_changed(text: String)
+signal interpretation_changed(text: String)
 signal command_parsed(command: Dictionary)
 signal text_command_parsed(command: Dictionary)
 signal tower_skill_requested(slot_id: String, from_voice: bool)
@@ -26,6 +27,8 @@ var _phase := ""
 var _field: LineEdit
 var _generation := 0
 var _level := 0.0
+var last_interpretation := ""
+var _last_discarded := 0
 var _bus := ""
 var _capture: AudioEffectCapture
 const LocalVosk := preload("local_vosk.gd")
@@ -267,7 +270,9 @@ func _start_capture(source: AudioStream, session: int) -> void:
 	AudioServer.set_bus_name(index, _bus)
 	AudioServer.set_bus_mute(index, true)
 	_capture = AudioEffectCapture.new()
-	_capture.buffer_length = 0.3
+	# A slightly deeper local capture buffer avoids losing syllables on a slow frame.
+	_capture.buffer_length = 0.6
+	_last_discarded = 0
 	AudioServer.add_bus_effect(index, _capture)
 	_mic = AudioStreamPlayer.new()
 	_mic.bus = _bus
@@ -302,6 +307,7 @@ func _clear_input() -> void:
 		_field.clear()
 	_generation += 1
 	_level = 0.0
+	_publish_interpretation("")
 	speech_activity.emit(0.0)
 	if _capture:
 		_capture.clear_buffer()
@@ -318,48 +324,77 @@ func submit_text(phrase: String) -> void:
 	_dispatch(phrase, false)
 
 
+func _publish_interpretation(value: String) -> void:
+	last_interpretation = value
+	interpretation_changed.emit(value)
+
+
 func _dispatch(raw: String, spoken: bool) -> void:
 	if _menu:
 		return
-	var phrase := _parser.normalize(raw)
+	var phrase := _parser.normalize(raw.left(451))
+	# Keep the special endgame window exact and isolated. Never extract the
+	# decisive phrase from unrelated speech or a compound instruction.
 	if _phase == "last_directive":
-		if phrase in _parser.DIRECTIVES:
+		if raw.length() <= 450 and phrase in _parser.DIRECTIVES:
+			_publish_interpretation("Распознано: финальная директива")
 			last_directive_requested.emit()
-		return
-
-	var tactic := _parser.tactical(phrase, _map)
-	if not tactic.is_empty():
-		tactical_requested.emit(tactic[0], tactic[1])
-		return
-
-	var request := _parser.maintenance(phrase, _map)
-	if not request.is_empty():
-		maintenance_requested.emit(request.action, request.slot_id)
-		return
-
-	if phrase.replace(" ", "") in _parser.WAVE_START:
-		start_wave_requested.emit()
+		else:
+			_publish_interpretation("Не распознано · нужна точная финальная фраза")
 		return
 
 	var combat := _phase in ["buildup", "last_stand"]
-	if combat and spoken:
+	if combat and spoken and raw.length() <= 450:
 		var count := _parser.rally_count(phrase)
 		if count > 0:
+			_publish_interpretation("Распознано: поддержка ×%d" % count)
 			for i: int in range(count):
 				rally_called.emit()
 			return
 
-	var command := _parser.resolve_order(phrase, _map, combat)
-	if command.action == "skill":
-		tower_skill_requested.emit(command.target, spoken)
+	var actions: Array[Dictionary] = _parser.parse_utterance(raw,_map,combat)
+	if actions.is_empty():
+		_publish_interpretation("Не понял · уточните действие и позицию")
+		var empty := {"action":"none","target":"","tower_type":"","ability_name":""}
+		if spoken:
+			command_parsed.emit(empty)
+		else:
+			text_command_parsed.emit(empty)
 		return
-	if not spoken:
-		text_command_parsed.emit(command)
-		return
-	if not _capture and command.action != "none":
-		_level = minf(1.0, _level + 0.65)
-		speech_activity.emit(_level)
-	command_parsed.emit(command)
+
+	# Snapshot before callbacks. Restart, map change, entering menu or the
+	# final window may invalidate the transcript partway through dispatch.
+	var epoch := _generation
+	var labels := PackedStringArray()
+	for action: Dictionary in actions:
+		if epoch != _generation or _menu or _phase == "last_directive":
+			break
+		labels.append(action.label)
+		match action.kind:
+			"tactic":
+				tactical_requested.emit(action.action,action.arg)
+			"maintenance":
+				maintenance_requested.emit(action.action,action.arg)
+			"wave":
+				start_wave_requested.emit()
+			"order":
+				var command: Dictionary = action.order
+				if command.action == "skill":
+					tower_skill_requested.emit(command.target,spoken)
+				elif not spoken:
+					text_command_parsed.emit(command)
+				else:
+					if not _capture:
+						_level = minf(1.0, _level + 0.65)
+						speech_activity.emit(_level)
+					command_parsed.emit(command)
+	if not _menu and (epoch == _generation or not labels.is_empty()):
+		var report := ("Распознано (%d): " % labels.size()) + " → ".join(labels)
+		if _parser.skipped_fragments > 0:
+			report += " · пропущено %d" % _parser.skipped_fragments
+		if labels.size() < actions.size():
+			report += " · остальные отменены после смены сцены"
+		_publish_interpretation(report)
 
 
 func _process(delta: float) -> void:
@@ -370,9 +405,19 @@ func _process(delta: float) -> void:
 			return
 	if _capture and _worker:
 		_observe_capture(_capture.get_pushed_frames(), delta)
+		var lost := _capture.get_discarded_frames()
+		if lost != _last_discarded:
+			_last_discarded = lost
+			_generation += 1
+			_capture.clear_buffer()
+			_publish_interpretation("Пропуск аудио · повторите приказ")
 		var frames := _capture.get_buffer(_capture.get_frames_available())
 		if not frames.is_empty() and _parser.vocabulary(_map) in ["river", "port"]:
-			_worker.submit(frames, _generation)
+			if not _worker.submit(frames, _generation):
+				# A dropped PCM segment must never be joined to a new phrase.
+				_generation += 1
+				_capture.clear_buffer()
+				_publish_interpretation("Распознавание не успело · повторите приказ")
 		var peak := 0.0
 		for sample: Vector2 in frames:
 			peak = maxf(peak, absf(sample.x))

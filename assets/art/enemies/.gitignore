@@ -1,0 +1,9 @@
+# Godot extracts these textures from the self-contained original GLBs during
+# import. The source PNG images are already embedded in each GLB.
+runner_[0-9].png
+heavy_[0-9].png
+shade_[0-9].png
+shield_[0-9].png
+spark_[0-9].png
+moth_[0-9].png
+colossus_[0-9].png

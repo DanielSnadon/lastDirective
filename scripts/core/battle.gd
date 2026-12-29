@@ -25,6 +25,11 @@ const Tower := preload("tower.gd")
 const WaveManager := preload("wave_manager.gd")
 const Heat := preload("heat.gd")
 const ROUTES := {
+	"forest":[Vector2(0,540),Vector2(290,540),Vector2(290,180),Vector2(690,180),Vector2(690,330),Vector2(1020,330),Vector2(1020,540),Vector2(1280,540)],
+	"station":[Vector2(0,330),Vector2(240,330),Vector2(240,120),Vector2(800,120),Vector2(800,570),Vector2(1280,570)],
+	"quarry":[Vector2(0,130),Vector2(1000,130),Vector2(1000,310),Vector2(420,310),Vector2(420,550),Vector2(1280,550)],
+	"islands":[Vector2(0,435),Vector2(230,435),Vector2(230,240),Vector2(490,240),Vector2(490,490),Vector2(780,490),Vector2(780,170),Vector2(1100,170),Vector2(1100,490),Vector2(1280,490)],
+	"ridge":[Vector2(0,170),Vector2(200,170),Vector2(200,300),Vector2(470,300),Vector2(470,155),Vector2(900,155),Vector2(900,490),Vector2(1280,490)],
 	"canyon":[Vector2(0,160),Vector2(840,160),Vector2(840,340),Vector2(330,340),Vector2(330,540),Vector2(1280,540)],
 	"tundra":[Vector2(0,200),Vector2(1060,200),Vector2(1060,540),Vector2(1280,540)],
 	"marsh":[Vector2(0,370),Vector2(220,370),Vector2(220,180),Vector2(510,180),Vector2(510,470),Vector2(800,470),Vector2(800,240),Vector2(1050,240),Vector2(1050,540),Vector2(1280,540)],
@@ -32,6 +37,11 @@ const ROUTES := {
 	"port":[Vector2(0,540),Vector2(380,540),Vector2(380,180),Vector2(910,180),Vector2(910,540),Vector2(1280,540)]
 }
 const SLOTS := {
+	"forest":{"bridge":Vector2(120,440),"mill":Vector2(380,450),"ford":Vector2(510,265),"hill":Vector2(800,240),"depot":Vector2(925,410),"gate":Vector2(1160,630)},
+	"station":{"bridge":Vector2(130,220),"mill":Vector2(360,210),"ford":Vector2(590,210),"hill":Vector2(710,400),"depot":Vector2(920,490),"gate":Vector2(1170,650)},
+	"quarry":{"bridge":Vector2(170,220),"mill":Vector2(590,220),"ford":Vector2(890,220),"hill":Vector2(320,430),"depot":Vector2(680,460),"gate":Vector2(1100,640)},
+	"islands":{"bridge":Vector2(125,345),"mill":Vector2(365,315),"ford":Vector2(380,560),"hill":Vector2(665,405),"depot":Vector2(875,260),"gate":Vector2(1190,395)},
+	"ridge":{"bridge":Vector2(110,260),"mill":Vector2(300,230),"ford":Vector2(560,240),"hill":Vector2(790,240),"depot":Vector2(1020,400),"gate":Vector2(1170,580)},
 	"canyon":{"bridge":Vector2(165,250),"mill":Vector2(490,245),"ford":Vector2(940,245),
 		"hill":Vector2(220,450),"depot":Vector2(650,435),"gate":Vector2(1100,630)},
 	"tundra":{"bridge":Vector2(135,300),"mill":Vector2(360,100),"ford":Vector2(590,300),
@@ -44,6 +54,7 @@ const SLOTS := {
 		"crane":Vector2(790,270),"dock":Vector2(1000,350),"fort":Vector2(1130,630)}
 }
 const NAMES := {
+	"forest":"Чаща","station":"Станция","quarry":"Карьер","islands":"Острова","ridge":"Хребет",
 	"river":"Переправа","port":"Порт","canyon":"Каньон","tundra":"Тундра","marsh":"Болота",
 	"tesla":"Тесла","sniper":"Снайпер",
 	"bridge":"Мост","mill":"Мельница","ford":"Брод","hill":"Высота","depot":"Склад","gate":"Ворота",
@@ -94,11 +105,13 @@ func _leave_duel() -> void:
 	duel_enabled = false
 
 func reset(id: String) -> void:
+	if not ROUTES.has(id) or not SLOTS.has(id):
+		return
 	rival = null
 	if duel_enabled and ResourceLoader.exists("res://scripts/core/rival.gd"):
 		var script := load("res://scripts/core/rival.gd") as Script
 		rival = script.new()
-		rival.reset()
+		rival.reset(WaveManager.MAP_LIMITS.get(id, FINAL_WAVE))
 	elif duel_enabled:
 		duel_enabled = false
 	cancel_sale()
@@ -119,7 +132,7 @@ func reset(id: String) -> void:
 	selected = SLOTS[id].keys()[0]
 	for key: String in ABILITIES:
 		timers[key] = 0.0
-	wave = WaveManager.new()
+	wave = WaveManager.new(id)
 	heat = Heat.new()
 	hp = 15.0
 	phase = ""
@@ -187,19 +200,19 @@ func finish(won: bool) -> void:
 		for e: Enemy in units:
 			e.free()
 		units.clear()
-	if wave.index == FINAL_WAVE:
+	if wave.index == wave.limit:
 		enter_phase("victory" if won else "defeat")
 		finale_ended.emit(won)
 	battle_ended.emit()
 
 func start_wave() -> void:
-	if map_id.is_empty() or ended or paused or wave.active or wave.index >= FINAL_WAVE:
+	if map_id.is_empty() or ended or paused or wave.active or wave.index >= wave.limit:
 		return
 	wave.start()
-	if wave.index == FINAL_WAVE:
+	if wave.index == wave.limit:
 		cancel_sale()
 	wave_started.emit(wave.index)
-	if wave.index == FINAL_WAVE:
+	if wave.index == wave.limit:
 		finale_started.emit()
 	spawn(0)
 
@@ -212,7 +225,7 @@ func spawn(dt: float) -> void:
 	var code := wave.spawn(dt)
 	if code != "":
 		add_enemy(code)
-		if wave.index == FINAL_WAVE:
+		if wave.index == wave.limit:
 			spawned += 1
 			match spawned:
 				1: enter_phase("buildup")
@@ -223,11 +236,11 @@ func settle() -> void:
 	for i: int in range(units.size()-1,-1,-1):
 		var e := units[i]
 		if e.hp <= 0:
-			if wave.index < FINAL_WAVE:
+			if wave.index < wave.limit:
 				money += e.reward
 			units.remove_at(i)
 			e.free()
-	if wave.index < FINAL_WAVE and wave.active and units.is_empty() and wave.pending.is_empty():
+	if wave.index < wave.limit and wave.active and units.is_empty() and wave.pending.is_empty():
 		wave.active = false
 		money += 60
 		wave.preparation = 10
@@ -277,7 +290,7 @@ func tick(dt: float) -> void:
 			if directive_pending:
 				finish(true)
 				return
-		if duel_enabled and rival != null and wave.index < FINAL_WAVE:
+		if duel_enabled and rival != null and wave.index < wave.limit:
 			var incoming: String = rival.tick(dt,wave.index)
 			if rival.hp <= 0:
 				finish(true)
@@ -346,7 +359,7 @@ func order(c: Dictionary, voice := false) -> void:
 func execute(c: Dictionary) -> String:
 	update_detection()
 	var tower: Tower = towers.get(selected)
-	if wave.index == FINAL_WAVE and c.action != "ability":
+	if wave.index == wave.limit and c.action != "ability":
 		return "закупка закрыта"
 	match c.action:
 		"build":
@@ -367,6 +380,8 @@ func execute(c: Dictionary) -> String:
 				return "сначала ремонт"
 			if tower.profile.level == 3:
 				return "максимум"
+			if not tower.can_upgrade():
+				return "выберите один из двух путей"
 			if money < tower.price():
 				return "нет средств"
 			money -= tower.price()
@@ -395,9 +410,7 @@ func execute(c: Dictionary) -> String:
 
 func clear_skills() -> void:
 	for t: Tower in towers.values():
-		t.burst = 0
-		t.recharge = 0
-		t.shells = 0
+		t.clear_skill()
 	for e: Enemy in units:
 		e.marked = 0
 
@@ -414,12 +427,12 @@ func activate_skill(slot_id: String, from_voice: bool) -> void:
 		message = "Требуется уровень 3"
 	elif t.recharge > 0:
 		message = "Перезарядка · %d с" % ceili(t.recharge)
-	elif not t.activate(units):
-		message = "Нет подходящей цели"
+	elif not t.activate(units,towers.values()):
+		message = "Нет повреждённых союзников" if t.kind == "radar_tower" and t.branch == "speed" else "Нет подходящей цели"
 	else:
 		if from_voice:
 			rally()
-		message = "%s · %s" % [NAMES[slot_id],Tower.SKILLS[t.kind][0]]
+		message = "%s · %s" % [NAMES[slot_id],t.skill_data()[0]]
 		tower_skill_used.emit(slot_id,t.kind)
 		settle()
 
@@ -433,7 +446,7 @@ func attack_nearest(enemy: Enemy) -> void:
 			distance = d
 	if nearest:
 		enemy.attacked = true
-		nearest.damage({"I":2,"B":6,"T":12,"D":3,"S":2,"H":9,"C":3}[enemy.kind])
+		nearest.damage(Enemy.CONTACT_DAMAGE[enemy.kind])
 		enemy_shot.emit(enemy.position,nearest.position)
 
 func cancel_sale() -> void:
@@ -450,7 +463,7 @@ func maintenance(action: String, slot_id: String) -> void:
 		cancel_sale()
 		if action == "cancel":
 			message = "Снос отменён"
-		elif wave.index < FINAL_WAVE and towers.get(selected) == target:
+		elif wave.index < wave.limit and towers.get(selected) == target:
 			money += target.refund()
 			towers.erase(selected)
 			target.free()
@@ -463,7 +476,7 @@ func maintenance(action: String, slot_id: String) -> void:
 	if not t:
 		message = "Позиция пуста"
 	elif action == "demolish":
-		if wave.index == FINAL_WAVE:
+		if wave.index == wave.limit:
 			message = "В финале снос закрыт"
 		elif not pending_sale:
 			pending_sale = t
@@ -471,7 +484,7 @@ func maintenance(action: String, slot_id: String) -> void:
 			message = "Подтвердите снос"
 	else:
 		cancel_sale()
-		var cost := 0 if wave.index == FINAL_WAVE else t.repair_price()
+		var cost := 0 if wave.index == wave.limit else t.repair_price()
 		if t.integrity == t.capacity():
 			message = "Ремонт не требуется"
 		elif t.repair_wait > 0.000001:
@@ -481,7 +494,7 @@ func maintenance(action: String, slot_id: String) -> void:
 		else:
 			money -= cost
 			t.integrity = t.capacity()
-			t.repair_wait = 12.0 if wave.index == FINAL_WAVE else 0.0
+			t.repair_wait = 12.0 if wave.index == wave.limit else 0.0
 			t.queue_redraw()
 			message = "Позиция восстановлена"
 
@@ -499,21 +512,27 @@ func update_detection() -> void:
 
 func choose_branch(slot_id: String, branch_id: String) -> bool:
 	var t: Tower = towers.get(slot_id)
-	if paused or ended or wave.index >= FINAL_WAVE or not t or t.integrity == 0:
+	if paused or ended or wave.index >= wave.limit or not t or t.integrity == 0:
 		message = "Специализация недоступна"
 		return false
-	if t.profile.level < 1 or t.branch != "" or branch_id not in ["power","speed"]:
-		message = "Выбор один раз с уровня 1"
+	if not t.branch_choices_available() or branch_id not in ["power","speed"]:
+		message = "Выбор одного пути доступен на уровне 1"
 		return false
-	t.branch = branch_id
-	if t.kind == "radar_tower" and branch_id == "speed":
-		t.radius = Tower.DATA[t.kind][3] * 1.25
+	var cost := t.price()
+	if money < cost:
+		message = "Не хватает кредитов"
+		return false
+	if not t.specialize(branch_id):
+		return false
+	money -= cost
 	update_detection()
-	message = NAMES[slot_id] + " · " + ("Мощность" if branch_id == "power" else "Скорость")
+	message = "%s · %s — уровень %d" % [NAMES[slot_id],t.branch_name(),t.profile.level]
+	command_executed.emit({"action":"upgrade","target":slot_id,"tower_type":"","ability_name":""})
+	queue_redraw()
 	return true
 
 func send_unit(code: String) -> bool:
-	if not duel_enabled or rival == null or paused or ended or not wave.active or wave.index >= FINAL_WAVE:
+	if not duel_enabled or rival == null or paused or ended or not wave.active or wave.index >= wave.limit:
 		message = "Отправка недоступна"
 		return false
 	if code not in ["I","B","D","T"] or not rival.COST.has(code):

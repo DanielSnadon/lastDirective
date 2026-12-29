@@ -8,6 +8,32 @@ const DATA := {
 	"radar_tower":[90,0,0,270],
 	"tesla":[145,32,1.05,205], "sniper":[160,125,2.1,390]
 }
+# Fictional, game-only specializations. The two IDs remain compatible with
+# the voice/menu contract; visible names and abilities are specific to each tower.
+const PATHS := {
+	"mg_nest":{
+		"power":["Импульс","Сила +25%","Вспышка",28,"180% по трём ближайшим игровым целям"],
+		"speed":["Шквал","Темп +25%","Шквал",24,"Двойной темп на 4 с"]},
+	"mortar":{
+		"power":["Метеор","Сила +25%","Метеорный круг",30,"Три игровых всплеска за 0,8 с"],
+		"speed":["Иней","Темп +25%","Ледяное кольцо",27,"6 наземных целей замирают на 3 с"]},
+	"aa_gun":{
+		"power":["Призма","Сила +25%","Звёздный луч",25,"260% по самой стойкой воздушной цели"],
+		"speed":["Рой","Темп +25%","Перехват",22,"Удар по пяти ближайшим воздушным целям"]},
+	"at_gun":{
+		"power":["Титан","Сила +25%","Титан",28,"180% по самой стойкой тяжёлой цели"],
+		"speed":["Иней","Темп +25%","Холодный след",24,"3 тяжёлые цели замирают на 3,5 с"]},
+	"radar_tower":{
+		"power":["Маяк","Усиливает ауру","Подсветка",35,"+20% урона по отмеченным целям на 6 с"],
+		"speed":["Купол","Охват +25%","Тёплый круг",30,"Восстановление 35 прочности союзным башням в круге"]},
+	"tesla":{
+		"power":["Молния","Сила +25%","Разряд",26,"До 6 целей · 150% каждой"],
+		"speed":["Полюс","Темп +25%","Северное сияние",24,"4 цели замирают на 2,5 с"]},
+	"sniper":{
+		"power":["Фокус","Сила +25%","Точный выстрел",25,"300% по самой стойкой игровой цели"],
+		"speed":["Эхо","Темп +25%","Тройное эхо",24,"По 110% трём ближайшим игровым целям"]}
+}
+# Retained base metadata for existing tools; active skills always use skill_data().
 const SKILLS := {
 	"tesla":["Разряд",26,"До 6 целей · 150% каждой"],
 	"sniper":["Точный выстрел",25,"300% по сильнейшей цели"],
@@ -17,6 +43,8 @@ const SKILLS := {
 	"at_gun":["Пробитие",28,"180% урона по бронетехнике"],
 	"radar_tower":["Подсветка",35,"+20% урона по целям на 6 с"]
 }
+const PATH_COLORS := {"power":Color("ffc458"),"speed":Color("60dfcb")}
+var skill_visual := 0.0
 var recharge := 0.0
 var burst := 0.0
 var shells := 0
@@ -50,6 +78,7 @@ func damage(amount: int) -> void:
 	if integrity == 0:
 		burst = 0
 		shells = 0
+		skill_visual = 0
 		flash = 0
 	queue_redraw()
 
@@ -72,10 +101,51 @@ func _init(id: String) -> void:
 func price() -> int:
 	return ceili(DATA[kind][0] * [0.5,0.75,1.0,0.0][profile.level])
 
+func branch_name(id := "") -> String:
+	var path := branch if id.is_empty() else id
+	return PATHS[kind][path][0] if PATHS[kind].has(path) else "Без специализации"
+
+func branch_hint(id: String) -> String:
+	if not PATHS[kind].has(id):
+		return ""
+	var data: Array = PATHS[kind][id]
+	return "%s · %s\nУр. 3: %s (%d с) — %s" % [data[0],data[1],data[2],data[3],data[4]]
+
+func skill_data() -> Array:
+	if PATHS[kind].has(branch):
+		var data: Array = PATHS[kind][branch]
+		return [data[2],data[3],data[4]]
+	return ["Выберите путь",0,"Специализация открывается на уровне 1."]
+
+func branch_choices_available() -> bool:
+	return profile.level == 1 and branch.is_empty() and integrity > 0
+
+func can_upgrade() -> bool:
+	return profile.level < 3 and integrity > 0 and (profile.level == 0 or PATHS[kind].has(branch))
+
+func specialize(id: String) -> bool:
+	if not branch_choices_available() or not PATHS[kind].has(id):
+		return false
+	branch = id
+	if kind == "radar_tower" and branch == "speed":
+		radius = DATA[kind][3] * 1.25
+	upgrade()
+	return true
+
 func upgrade() -> void:
+	if not can_upgrade():
+		return
 	profile = Profile.new(profile.level + 1)
 	integrity += 25
 	accent = 0.22
+	queue_redraw()
+
+func clear_skill() -> void:
+	burst = 0
+	recharge = 0
+	shells = 0
+	delay = 0
+	skill_visual = 0
 	queue_redraw()
 
 func priority(e: Enemy) -> int:
@@ -158,6 +228,14 @@ func _draw() -> void:
 			draw_arc(aim,90,0,TAU,48,gold,3)
 	if accent > 0:
 		draw_arc(Vector2.ZERO,32-accent*28,0,TAU,32,Color.WHITE,3)
+	if not branch.is_empty():
+		var tint: Color = PATH_COLORS[branch]
+		draw_arc(Vector2.ZERO,28,PI*0.1,PI*0.9,24,tint,3)
+		if profile.level == 3:
+			draw_circle(Vector2(0,31),4,tint)
+		if skill_visual > 0:
+			var progress := 1.0-skill_visual/0.8
+			draw_arc(Vector2.ZERO,34+32*progress,0,TAU,64,Color(tint,1.0-progress),4)
 	var axis := aim.normalized()
 	if modeled:
 		return
@@ -175,7 +253,25 @@ func _draw() -> void:
 	for i: int in profile.level:
 		draw_rect(Rect2(-11+i*8,13,6,4),gold)
 
-func activate(units: Array[Enemy]) -> bool:
+# Abilities operate only on arbitrary game-world health/state counters.
+# A protected cooldown is consumed only when an ability actually finds targets.
+func activate(units: Array[Enemy], allies: Array = []) -> bool:
+	if integrity <= 0 or profile.level < 3 or recharge > 0 or not PATHS[kind].has(branch):
+		return false
+	if kind == "radar_tower" and branch == "speed":
+		var repaired := false
+		for ally: Node2D in allies:
+			if not is_instance_valid(ally) or ally.integrity <= 0 or ally.integrity >= ally.capacity():
+				continue
+			if position.distance_to(ally.position) > radius:
+				continue
+			ally.integrity = mini(ally.capacity(),ally.integrity+35)
+			ally.accent = 0.22
+			ally.queue_redraw()
+			repaired = true
+		if not repaired:
+			return false
+		return begin_skill()
 	var candidates: Array[Enemy] = []
 	for e: Enemy in units:
 		if e.hp <= 0 or position.distance_to(e.position) > radius:
@@ -189,44 +285,83 @@ func activate(units: Array[Enemy]) -> bool:
 		candidates.append(e)
 	if candidates.is_empty():
 		return false
-	recharge = SKILLS[kind][1]
+	begin_skill()
+	candidates.sort_custom(func(a: Enemy,b: Enemy) -> bool:
+		return position.distance_squared_to(a.position) < position.distance_squared_to(b.position))
 	var target := candidates[0]
 	match kind:
 		"tesla":
-			for e: Enemy in candidates:
-				if better(e,target):
-					target = e
-			special_hit(target,1.5)
-			chain(units,target,6,1.5)
+			if branch == "power":
+				for e: Enemy in candidates:
+					if better(e,target):
+						target = e
+				special_hit(target,1.5)
+				chain(units,target,6,1.5)
+			else:
+				freeze_first(candidates,4,2.5)
 		"sniper":
-			for e: Enemy in candidates:
-				if e.hp > target.hp:
-					target = e
-			special_hit(target,3.0)
-		"mg_nest": burst = 4
+			if branch == "power":
+				for e: Enemy in candidates:
+					if e.hp > target.hp:
+						target = e
+				special_hit(target,3.0)
+			else:
+				hit_first(candidates,3,1.1)
+		"mg_nest":
+			if branch == "power":
+				hit_first(candidates,3,1.8)
+			else:
+				burst = 4
 		"mortar":
-			for e: Enemy in candidates:
-				if better(e,target):
-					target = e
-			impact = target.position
-			shells = 2
-			delay = 0.4
-			explode(units)
+			if branch == "power":
+				for e: Enemy in candidates:
+					if better(e,target):
+						target = e
+				impact = target.position
+				shells = 2
+				delay = 0.4
+				explode(units)
+			else:
+				freeze_first(candidates,6,3.0)
 		"aa_gun":
-			candidates.sort_custom(func(a: Enemy,b: Enemy) -> bool:
-				return position.distance_squared_to(a.position) < position.distance_squared_to(b.position))
-			for i: int in mini(5,candidates.size()):
-				special_hit(candidates[i],1.0)
+			if branch == "power":
+				for e: Enemy in candidates:
+					if e.hp > target.hp:
+						target = e
+				special_hit(target,2.6)
+			else:
+				hit_first(candidates,5,1.0)
 		"at_gun":
-			for e: Enemy in candidates:
-				if e.hp > target.hp:
-					target = e
-			special_hit(target,1.8)
+			if branch == "power":
+				for e: Enemy in candidates:
+					if e.hp > target.hp:
+						target = e
+				special_hit(target,1.8)
+			else:
+				freeze_first(candidates,3,3.5)
 		"radar_tower":
 			for e: Enemy in candidates:
 				e.marked = 6
 				e.mark_source = self
+	aim = target.position-position
+	queue_redraw()
 	return true
+
+func begin_skill() -> bool:
+	recharge = skill_data()[1]
+	skill_visual = 0.8
+	queue_redraw()
+	return true
+
+func hit_first(candidates: Array[Enemy], limit: int, factor: float) -> void:
+	for i: int in mini(limit,candidates.size()):
+		special_hit(candidates[i],factor)
+
+func freeze_first(candidates: Array[Enemy], limit: int, duration: float) -> void:
+	for i: int in mini(limit,candidates.size()):
+		var e := candidates[i]
+		e.frozen = maxf(e.frozen,duration)
+		e.queue_redraw()
 
 func special_hit(e: Enemy, factor: float) -> void:
 	var armor := 0 if kind == "at_gun" else e.armor
@@ -264,6 +399,9 @@ func explode(units: Array[Enemy]) -> void:
 			special_hit(e,0.5)
 
 func advance_skill(dt: float, units: Array[Enemy]) -> void:
+	if skill_visual > 0:
+		skill_visual = maxf(0,skill_visual-dt)
+		queue_redraw()
 	recharge = maxf(0,recharge-dt)
 	if recharge < 0.000001:
 		recharge = 0

@@ -1,5 +1,8 @@
 extends RefCounted
 
+const FreeSpeech := preload("free_speech.gd")
+var skipped_fragments := 0
+
 # Normalized forms from docs/commands.md.
 const FORMS := {
 	"river": {
@@ -226,7 +229,7 @@ const UNITS := {"пехоту": "I", "бтр": "B", "дрон": "D", "танк":
 
 
 func vocabulary(map_id: String) -> String:
-	return "river" if map_id in ["canyon", "tundra", "marsh"] else map_id
+	return "river" if map_id in ["canyon", "tundra", "marsh", "forest", "station", "quarry", "islands", "ridge"] else map_id
 
 
 func tactical(phrase: String, map_id: String) -> Array:
@@ -301,3 +304,11 @@ func _known_object(word: String, family: String) -> bool:
 			if word == form.replace(" ", ""):
 				return true
 	return false
+
+## Ordered commands for a natural utterance. The original strict API remains
+## available for the command table, compatibility and the final-game directive.
+func parse_utterance(raw: String, map_id: String, allow_short: bool = false) -> Array[Dictionary]:
+	var interpreter := FreeSpeech.new(self)
+	var result: Array[Dictionary] = interpreter.interpret(raw,map_id,allow_short)
+	skipped_fragments = interpreter.skipped
+	return result
